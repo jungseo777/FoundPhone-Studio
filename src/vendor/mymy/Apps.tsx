@@ -263,13 +263,17 @@ export function MymyKakao(p: SkinProps) {
               .filter((g) => g.title.includes(query.trim()))
               .map((g) => {
                 const last = g.items.at(-1)!;
+                // The row shows the other person, not whoever sent the last
+                // message: when the last message is ours, last.avatar is
+                // empty and the row falls back to our initial.
+                const peer = g.items.filter((m) => !m.outgoing).at(-1);
                 return (
                   <button
                     className="kzkr kzkcr"
                     key={g.title}
                     onClick={() => p.onThread(g.title)}
                   >
-                    <Avatar name={last.sender || g.title} src={last.avatar} />
+                    <Avatar name={g.title} src={peer?.avatar || last.avatar} />
                     <span className="kzkn">
                       <b>{g.title}</b>
                       <small>{tab === "好友" ? last.sender : last.body}</small>
