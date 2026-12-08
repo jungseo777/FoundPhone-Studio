@@ -38,6 +38,7 @@ export type SkinProps = {
   appId?: string;
   owner?: string;
   virtualTime?: string;
+  phoneDate?: string;
   name: string;
   items: Item[];
   creator: boolean;

@@ -757,24 +757,31 @@ export function MusicSkin(p: Props) {
             ))}
           </div>
         ) : (
-          items.map((i, n) => (
-            <button
-              className="music-track"
-              key={i.id}
-              onClick={() => {
-                setSong(i);
-              }}
-            >
-              <small>{n + 1}</small>
-              <span>
-                <strong>{i.title}</strong>
-                <small>
-                  {i.sender} · {meta(i, "album")}
-                </small>
-              </span>
-              <span>{meta(i, "duration")}</span>
-            </button>
-          ))
+          items.map((i, n) => {
+            const cover = safeMedia(i.media);
+            return (
+              <button
+                className="music-track"
+                key={i.id}
+                onClick={() => {
+                  setSong(i);
+                }}
+              >
+                {cover.startsWith("data:image/") ? (
+                  <img src={cover} alt="" />
+                ) : (
+                  <small>{n + 1}</small>
+                )}
+                <span>
+                  <strong>{i.title}</strong>
+                  <small>
+                    {i.sender} · {meta(i, "album")}
+                  </small>
+                </span>
+                <span>{meta(i, "duration")}</span>
+              </button>
+            );
+          })
         )}
         <Empty items={items} />
       </div>

@@ -37,6 +37,18 @@ function grouped(items: Item[]) {
     items: items.filter((i) => i.title === title),
   }));
 }
+// Chat times carry a relative day label, the way KakaoTalk does:
+// a chat from the day before the phone's date reads "昨天 HH:MM".
+function dayTime(time: string, phoneDate?: string) {
+  const hm = time.slice(-5);
+  if (!phoneDate) return hm;
+  const d = time.slice(0, 10);
+  if (d === phoneDate) return hm;
+  const [y, m, day] = phoneDate.split("-").map(Number);
+  const prev = new Date(Date.UTC(y, m - 1, day - 1));
+  const prevStr = `${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, "0")}-${String(prev.getUTCDate()).padStart(2, "0")}`;
+  return d === prevStr ? `昨天 ${hm}` : hm;
+}
 export function messageRun(items: Item[], index: number) {
   const m = items[index],
     previous = items[index - 1],
@@ -138,7 +150,7 @@ export function MymyKakao(p: SkinProps) {
                     <span className="kzt">
                       {m.meta.unread || ""}
                       <br />
-                      {m.time.slice(-5)}
+                      {dayTime(m.time, p.phoneDate)}
                     </span>
                   )}
                   <button
@@ -148,7 +160,7 @@ export function MymyKakao(p: SkinProps) {
                     {m.media ? <Media item={m} /> : m.body}
                   </button>
                   {!m.outgoing && run.last && (
-                    <span className="kzt">{m.time.slice(-5)}</span>
+                    <span className="kzt">{dayTime(m.time, p.phoneDate)}</span>
                   )}
                 </div>
               );
@@ -279,7 +291,7 @@ export function MymyKakao(p: SkinProps) {
                       <small>{tab === "好友" ? last.sender : last.body}</small>
                     </span>
                     <span className="kzkmt">
-                      {last.time.slice(-5)}
+                      {dayTime(last.time, p.phoneDate)}
                       {last.meta.unread && (
                         <i className="kzkbd">{last.meta.unread}</i>
                       )}

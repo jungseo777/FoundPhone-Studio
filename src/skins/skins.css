@@ -1036,6 +1036,13 @@
 .music-track > small {
   color: #aaa;
 }
+.music-track > img {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 6px;
+  flex: none;
+}
 .music-track > span:first-of-type {
   flex: 1;
   min-width: 0;
