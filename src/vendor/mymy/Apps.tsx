@@ -343,6 +343,9 @@ export function MymyInstagram(p: SkinProps) {
   const posts = p.items.filter(
       (i) => i.folder !== "私信" && i.meta.story !== "true",
     ),
+    // The profile page shows only the phone owner's own posts
+    // (meta.mine === "true"), never another account's posts.
+    mine = posts.filter((i) => i.meta.mine === "true"),
     stories = p.items.filter((i) => i.meta.story === "true"),
     dms = p.items.filter((i) => i.folder === "私信"),
     active = stories[story - 1];
@@ -502,10 +505,13 @@ export function MymyInstagram(p: SkinProps) {
           {!selected && tab === "个人主页" && (
             <>
               <div className="pf">
-                <Avatar name={p.owner || "机主"} />
+                <Avatar
+                  name={mine[0]?.sender || p.owner || "机主"}
+                  src={mine[0]?.avatar}
+                />
                 <div className="ps">
                   <div>
-                    <b>{posts.length}</b>
+                    <b>{mine.length}</b>
                     <small>帖子</small>
                   </div>
                   <div>
@@ -518,14 +524,14 @@ export function MymyInstagram(p: SkinProps) {
                   </div>
                 </div>
               </div>
-              <p className="pn">{p.owner}</p>
+              <p className="pn">{mine[0]?.sender || p.owner}</p>
               <div className="ptab">
                 <div className="on">
                   <Grid />
                 </div>
               </div>
               <div className="pg2">
-                {posts.map((i) => (
+                {mine.map((i) => (
                   <button key={i.id} onClick={() => openPost(i)}>
                     <Media item={i} />
                   </button>
