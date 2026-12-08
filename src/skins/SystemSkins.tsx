@@ -409,9 +409,18 @@ export function NotesSkin(p: Props) {
   );
 }
 export function CalendarSkin(p: Props) {
-  const [month, setMonth] = useState(8),
-    [year, setYear] = useState(2026),
-    [day, setDay] = useState(1);
+  // Open on the first event's date when the story has one, so a
+  // story whose events all fall in one month opens on that month.
+  const firstDate = p.items[0]?.time;
+  const [month, setMonth] = useState(
+      firstDate ? Number(firstDate.slice(5, 7)) - 1 : 8,
+    ),
+    [year, setYear] = useState(
+      firstDate ? Number(firstDate.slice(0, 4)) : 2026,
+    ),
+    [day, setDay] = useState(
+      firstDate ? Number(firstDate.slice(8, 10)) : 1,
+    );
   const prefix = `${year}-${String(month + 1).padStart(2, "0")}`;
   const list = p.items.filter((i) =>
     i.time.startsWith(`${prefix}-${String(day).padStart(2, "0")}`),

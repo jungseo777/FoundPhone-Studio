@@ -310,6 +310,11 @@ function PhoneRuntime({
       ),
     });
   if (!ready) return <div className="phone-loading">正在恢复进度…</div>;
+  // Custom wallpaper: a story may embed a photo as a data URL in
+  // phone.wallpaper (see stories/template/story.json). Preset names
+  // keep using the wallpaper-<preset> classes; a data URL is applied
+  // as a background image instead so it never lands in a class name.
+  const customWallpaper = work.phone.wallpaper.startsWith("data:");
   return (
     <div
       ref={shell}
@@ -318,7 +323,12 @@ function PhoneRuntime({
     >
       <KeyboardContext.Provider value={setKeyboard}>
         <div
-          className={`phone-screen wallpaper-${work.phone.wallpaper} ${locked ? "is-locked" : ""} ${app ? "in-app" : ""} ${keyboard ? "keyboard-open" : ""}`}
+          className={`phone-screen ${customWallpaper ? "wallpaper-custom" : `wallpaper-${work.phone.wallpaper}`} ${locked ? "is-locked" : ""} ${app ? "in-app" : ""} ${keyboard ? "keyboard-open" : ""}`}
+          style={
+            customWallpaper
+              ? { backgroundImage: `url(${work.phone.wallpaper})` }
+              : undefined
+          }
           data-app={app}
           onDragStart={(e) => e.preventDefault()}
           onPointerDown={(e) => {
@@ -384,8 +394,12 @@ function PhoneRuntime({
             }
           }}
         >
-          <div className="wallpaper-orb orb-one" />
-          <div className="wallpaper-orb orb-two" />
+          {!customWallpaper && (
+            <>
+              <div className="wallpaper-orb orb-one" />
+              <div className="wallpaper-orb orb-two" />
+            </>
+          )}
           <div className="status-bar">
             <button
               onClick={() =>
@@ -623,11 +637,14 @@ function PhoneRuntime({
                   const record = work.data.phone?.find(
                     (i) => i.id === s.incomingCall?.target,
                   );
-                  return record?.kind === "audio" && safeMedia(record.media) ? (
-                    <audio controls src={safeMedia(record.media)} />
-                  ) : (
-                    <p>这是一通虚构来电。</p>
-                  );
+                  if (record?.kind === "audio" && safeMedia(record.media))
+                    return (
+                      <>
+                        <audio autoPlay src={safeMedia(record.media)} />
+                        {record.body ? <p>{record.body}</p> : null}
+                      </>
+                    );
+                  return <p>这是一通虚构来电。</p>;
                 })()}
               <div className="incoming-actions">
                 <button

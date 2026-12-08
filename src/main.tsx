@@ -270,7 +270,12 @@ function Studio() {
               {works.map((w) => (
                 <article className="work-card" key={w.id}>
                   <button
-                    className={`work-cover wallpaper-${w.phone.wallpaper}`}
+                    className={`work-cover ${w.phone.wallpaper.startsWith("data:") ? "wallpaper-custom" : `wallpaper-${w.phone.wallpaper}`}`}
+                    style={
+                      w.phone.wallpaper.startsWith("data:")
+                        ? { backgroundImage: `url(${w.phone.wallpaper})` }
+                        : undefined
+                    }
                     onClick={() => {
                       store.select(w.id);
                       setPhoneKey((k) => k + 1);
@@ -505,7 +510,14 @@ function Studio() {
                     onClick={() => setModal("settings")}
                   >
                     <span
-                      className={`wallpaper-swatch wallpaper-${work.phone.wallpaper}`}
+                      className={`wallpaper-swatch ${work.phone.wallpaper.startsWith("data:") ? "wallpaper-custom" : `wallpaper-${work.phone.wallpaper}`}`}
+                      style={
+                        work.phone.wallpaper.startsWith("data:")
+                          ? {
+                              backgroundImage: `url(${work.phone.wallpaper})`,
+                            }
+                          : undefined
+                      }
                     />
                     <span>
                       壁纸与外观

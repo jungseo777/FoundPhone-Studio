@@ -370,7 +370,13 @@ export function MymyInstagram(p: SkinProps) {
       <div
         className="carw"
         onDoubleClick={() => {
-          if (!liked.includes(i.id)) setLiked([...liked, i.id]);
+          if (!liked.includes(i.id)) {
+            setLiked([...liked, i.id]);
+            // Per-item like signal, like MymyX: the story engine listens
+            // for ui:instagram:liked-<itemId> so a single post can
+            // trigger an event (e.g. an incoming call).
+            p.onUi?.(`liked-${i.id}`, true);
+          }
           setPop(i.id);
         }}
       >
@@ -387,7 +393,11 @@ export function MymyInstagram(p: SkinProps) {
         <button
           aria-label={"点赞" + i.title}
           aria-pressed={liked.includes(i.id)}
-          onClick={() => toggle(i.id, liked, setLiked)}
+          onClick={() => {
+            toggle(i.id, liked, setLiked);
+            // Per-item like signal, like MymyX (see double-click above).
+            p.onUi?.(`liked-${i.id}`, !liked.includes(i.id));
+          }}
         >
           <Heart
             fill={liked.includes(i.id) ? "#ff3040" : "none"}
