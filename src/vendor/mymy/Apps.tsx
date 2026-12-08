@@ -52,13 +52,21 @@ function dayTime(time: string, phoneDate?: string) {
 export function messageRun(items: Item[], index: number) {
   const m = items[index],
     previous = items[index - 1],
-    next = items[index + 1];
+    next = items[index + 1],
+    // A run also breaks when the calendar date changes, so each day's
+    // messages get their own time label instead of sharing one run.
+    sameDay = (a?: Item) => !!a && a.time.slice(0, 10) === m.time.slice(0, 10);
   return {
     first:
       !previous ||
       previous.outgoing !== m.outgoing ||
-      previous.sender !== m.sender,
-    last: !next || next.outgoing !== m.outgoing || next.sender !== m.sender,
+      previous.sender !== m.sender ||
+      !sameDay(previous),
+    last:
+      !next ||
+      next.outgoing !== m.outgoing ||
+      next.sender !== m.sender ||
+      !sameDay(next),
   };
 }
 const read = (p: SkinProps, i: Item) =>
