@@ -684,6 +684,48 @@
   transform: translateY(100%);
   transition: 0.22s;
 }
+/* Voice popup shown when liking a post with a voice companion. */
+.mymy-ui .kzsh.mymy-voice {
+  height: auto;
+  max-height: 72%;
+  padding-bottom: 28px;
+}
+.mymy-ui .mymy-voice header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 14px 10px;
+}
+.mymy-ui .mymy-voice-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.mymy-ui .mymy-voice audio {
+  width: calc(100% - 28px);
+  margin: 0 14px;
+}
+.mymy-ui .mymy-voice-replay {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 12px 14px 0;
+  padding: 9px;
+  border: 1px solid #ddd;
+  border-radius: 999px;
+  background: #f7f7f7;
+  font-size: 14px;
+  color: #111;
+}
+.mymy-ui .mymy-voice-text {
+  margin: 14px 18px 0;
+  font-size: 15px;
+  line-height: 1.7;
+  white-space: pre-line;
+  color: #111;
+}
 .mymy-ui .sr.on.cf {
   background:
     linear-gradient(#fff, #fff) padding-box,

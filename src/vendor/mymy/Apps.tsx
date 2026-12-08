@@ -24,11 +24,12 @@ import {
   Smile,
   Menu,
   Compass,
+  RotateCcw,
 } from "lucide-react";
 import type { SkinProps } from "../../AppSkins";
 import { Avatar, Media } from "../../skins/shared";
 import { useSkinState } from "../../skinState";
-import { makeItem, type Item } from "../../schema";
+import { makeItem, safeMedia, type Item } from "../../schema";
 import "./ui.css";
 import "./adapter.css";
 function grouped(items: Item[]) {
@@ -340,8 +341,18 @@ export function MymyInstagram(p: SkinProps) {
     [story, setStory] = useState(0),
     [draft, setDraft] = useState(""),
     [pop, setPop] = useState("");
+  // Voice popup: some posts carry a companion audio item
+  // (meta.likeAudioFor === post id); liking such a post opens it.
+  // The companions are plain items kept out of the feed by the
+  // marker above, not hidden items: hidden items never reach the
+  // skin in player mode (see engine.visible).
+  const [voice, setVoice] = useState<Item | null>(null),
+    voiceRef = useRef<HTMLAudioElement>(null);
   const posts = p.items.filter(
-      (i) => i.folder !== "私信" && i.meta.story !== "true",
+      (i) =>
+        i.folder !== "私信" &&
+        i.meta.story !== "true" &&
+        !i.meta.likeAudioFor,
     ),
     // The profile page shows only the phone owner's own posts
     // (meta.mine === "true"), never another account's posts.
@@ -351,6 +362,20 @@ export function MymyInstagram(p: SkinProps) {
     active = stories[story - 1];
   const toggle = (id: string, values: string[], set: (v: string[]) => void) =>
     set(values.includes(id) ? values.filter((v) => v !== id) : [...values, id]);
+  // Like a post; when it becomes liked and carries a voice companion,
+  // pop up the audio player.
+  const likePost = (i: Item) => {
+    const liking = !liked.includes(i.id);
+    toggle(i.id, liked, setLiked);
+    // Per-item like signal, like MymyX: the story engine listens
+    // for ui:instagram:liked-<itemId> so a single post can
+    // trigger an event (e.g. an incoming call).
+    p.onUi?.(`liked-${i.id}`, liking);
+    if (liking) {
+      const audio = p.items.find((x) => x.meta.likeAudioFor === i.id);
+      if (audio) setVoice(audio);
+    }
+  };
   useEffect(() => {
     if (!active) return;
     const t = setTimeout(
@@ -389,13 +414,7 @@ export function MymyInstagram(p: SkinProps) {
       <div
         className="carw"
         onDoubleClick={() => {
-          if (!liked.includes(i.id)) {
-            setLiked([...liked, i.id]);
-            // Per-item like signal, like MymyX: the story engine listens
-            // for ui:instagram:liked-<itemId> so a single post can
-            // trigger an event (e.g. an incoming call).
-            p.onUi?.(`liked-${i.id}`, true);
-          }
+          if (!liked.includes(i.id)) likePost(i);
           setPop(i.id);
         }}
       >
@@ -412,11 +431,7 @@ export function MymyInstagram(p: SkinProps) {
         <button
           aria-label={"点赞" + i.title}
           aria-pressed={liked.includes(i.id)}
-          onClick={() => {
-            toggle(i.id, liked, setLiked);
-            // Per-item like signal, like MymyX (see double-click above).
-            p.onUi?.(`liked-${i.id}`, !liked.includes(i.id));
-          }}
+          onClick={() => likePost(i)}
         >
           <Heart
             fill={liked.includes(i.id) ? "#ff3040" : "none"}
@@ -633,6 +648,52 @@ export function MymyInstagram(p: SkinProps) {
               />
               <button>发布</button>
             </form>
+          </section>
+        </div>
+      )}
+      {voice && (
+        <div className="kzcs">
+          <button
+            className="kzbk"
+            aria-label="关闭语音"
+            onClick={() => setVoice(null)}
+          />
+          <section
+            className="kzsh mymy-voice"
+            role="dialog"
+            aria-label="Instagram语音"
+          >
+            <div className="mymy-sheet-handle" />
+            <header>
+              <span className="mymy-voice-who">
+                <Avatar name={voice.sender} src={voice.avatar} />
+                <b>{voice.sender}</b>
+              </span>
+              <button aria-label="关闭语音" onClick={() => setVoice(null)}>
+                <X />
+              </button>
+            </header>
+            <audio
+              key={voice.id}
+              ref={voiceRef}
+              controls
+              autoPlay
+              playsInline
+              src={safeMedia(voice.media)}
+            />
+            <button
+              className="mymy-voice-replay"
+              onClick={() => {
+                const a = voiceRef.current;
+                if (a) {
+                  a.currentTime = 0;
+                  void a.play();
+                }
+              }}
+            >
+              <RotateCcw size={16} /> 重新播放
+            </button>
+            <p className="mymy-voice-text">{voice.body}</p>
           </section>
         </div>
       )}
