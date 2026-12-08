@@ -37,17 +37,9 @@ function grouped(items: Item[]) {
     items: items.filter((i) => i.title === title),
   }));
 }
-// Chat times carry a relative day label, the way KakaoTalk does:
-// a chat from the day before the phone's date reads "昨天 HH:MM".
-function dayTime(time: string, phoneDate?: string) {
-  const hm = time.slice(-5);
-  if (!phoneDate) return hm;
-  const d = time.slice(0, 10);
-  if (d === phoneDate) return hm;
-  const [y, m, day] = phoneDate.split("-").map(Number);
-  const prev = new Date(Date.UTC(y, m - 1, day - 1));
-  const prevStr = `${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, "0")}-${String(prev.getUTCDate()).padStart(2, "0")}`;
-  return d === prevStr ? `昨天 ${hm}` : hm;
+// Chat times show the full date, e.g. "2026-11-01 23:11".
+function fullTime(time: string) {
+  return time.slice(0, 10) + " " + time.slice(-5);
 }
 export function messageRun(items: Item[], index: number) {
   const m = items[index],
@@ -158,7 +150,7 @@ export function MymyKakao(p: SkinProps) {
                     <span className="kzt">
                       {m.meta.unread || ""}
                       <br />
-                      {dayTime(m.time, p.phoneDate)}
+                      {fullTime(m.time)}
                     </span>
                   )}
                   <button
@@ -168,7 +160,7 @@ export function MymyKakao(p: SkinProps) {
                     {m.media ? <Media item={m} /> : m.body}
                   </button>
                   {!m.outgoing && run.last && (
-                    <span className="kzt">{dayTime(m.time, p.phoneDate)}</span>
+                    <span className="kzt">{fullTime(m.time)}</span>
                   )}
                 </div>
               );
@@ -299,7 +291,7 @@ export function MymyKakao(p: SkinProps) {
                       <small>{tab === "好友" ? last.sender : last.body}</small>
                     </span>
                     <span className="kzkmt">
-                      {dayTime(last.time, p.phoneDate)}
+                      {fullTime(last.time)}
                       {last.meta.unread && (
                         <i className="kzkbd">{last.meta.unread}</i>
                       )}
