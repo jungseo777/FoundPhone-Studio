@@ -145,6 +145,12 @@ export function HomeLauncher(p: Props) {
       pointer: number;
     } | null>(null),
     suppress = useRef(false),
+    // Last pointerup tap activation (ms since epoch). Some browsers
+    // (notably mobile WebViews) focus a launcher cell on tap but do not
+    // synthesize a click after setPointerCapture, so a tap activates on
+    // pointerup in `end`; the native click, when it does arrive, is
+    // ignored while this timestamp is fresh.
+    tapHandledAt = useRef(0),
     swipe = useRef<{
       pointer: number;
       x: number;
@@ -317,7 +323,17 @@ export function HomeLauncher(p: Props) {
     const d = drag.current;
     drag.current = null;
     setGhost(null);
-    if (!d?.active) return;
+    if (!d?.active) {
+      // A quick tap (not a drag, not a long-press): activate here on
+      // pointerup instead of waiting for the click event, which some
+      // browsers do not synthesize after setPointerCapture. The native
+      // click, when it does arrive, is deduped in `click`.
+      if (d && !suppress.current && Date.now() - d.started < 500) {
+        tapHandledAt.current = Date.now();
+        click(d.entry);
+      }
+      return;
+    }
     const target = d.target;
     if (!target || target === d.entry.key) return;
     if (
@@ -405,6 +421,12 @@ export function HomeLauncher(p: Props) {
     });
   };
   const click = (entry: HomeEntry) => {
+    if (Date.now() - tapHandledAt.current < 1000) {
+      // Already activated by the pointerup tap; ignore the duplicate
+      // native click.
+      tapHandledAt.current = 0;
+      return;
+    }
     if (suppress.current) {
       suppress.current = false;
       return;
