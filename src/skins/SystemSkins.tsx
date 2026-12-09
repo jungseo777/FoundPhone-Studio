@@ -547,6 +547,10 @@ export function ClockSkin(p: Props) {
   const [enabled, setEnabled] = useSkinState<string[]>(p, "alarms", []),
     [seconds, setSeconds] = useState(0),
     [running, setRunning] = useState(false);
+  // An alarm flagged with meta.ring pops up as a ringing reminder when
+  // the clock app opens; the player can dismiss it with 关闭闹钟.
+  const ring = items.find((i) => meta(i, "ring", "") === "true"),
+    [ringing, setRinging] = useState(!!ring);
   useEffect(() => {
     if (!running) return;
     const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
@@ -555,6 +559,19 @@ export function ClockSkin(p: Props) {
   return (
     <div className="catalog-skin native-clock">
       <Header p={p} />
+      {ringing && ring && (
+        <div className="alarm-ring" role="alertdialog" aria-label="闹钟提醒">
+          <div className="alarm-ring-card">
+            <strong>闹钟</strong>
+            <output>{meta(ring, "clock", ring.time.slice(-5))}</output>
+            <p>{ring.title}</p>
+            {safeMedia(ring.media) && (
+              <audio autoPlay src={safeMedia(ring.media) ?? undefined} />
+            )}
+            <button onClick={() => setRinging(false)}>关闭闹钟</button>
+          </div>
+        </div>
+      )}
       <div className="catalog-scroll">
         <h1>{tab}</h1>
         {tab === "秒表" ? (

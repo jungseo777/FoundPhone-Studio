@@ -541,8 +541,19 @@
   font-size: 14.5px;
   line-height: 1.35;
   word-break: break-word;
+  white-space: pre-line;
   position: relative;
   max-width: 78%;
+}
+.mymy-ui .kzkreply {
+  margin: 6px 12px 0;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid #d9c600;
+  background: #fee500;
+  color: #3c1e1e;
+  font-size: 14px;
+  text-align: left;
 }
 .mymy-ui .kzm.kzot .kzbub {
   background: #fff;

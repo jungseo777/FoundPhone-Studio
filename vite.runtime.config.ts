@@ -10,6 +10,11 @@ export default defineConfig(({ command }) => ({
     react(),
     VitePWA({
       registerType: "autoUpdate",
+      // work.json (the story, now >10 MB with its embedded media)
+      // is too large to precache: warn and leave it out instead of
+      // failing the build. It loads from the network at runtime, so
+      // online play is unaffected; only offline play is limited.
+      showMaximumFileSizeToCacheInBytesWarning: true,
       manifest: {
         name: "捡手机",
         short_name: "捡手机",

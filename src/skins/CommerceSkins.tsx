@@ -114,7 +114,7 @@ export function TaobaoSkin(p: Props) {
                 <Media item={i} />
                 <strong>{i.title}</strong>
                 <p>
-                  ¥ <b>{meta(i, "price", "—")}</b>
+                  {meta(i, "currency", "¥")} <b>{meta(i, "price", "—")}</b>
                 </p>
                 <small>{i.sender}</small>
               </button>
@@ -151,7 +151,9 @@ export function TaobaoSkin(p: Props) {
                     <p>
                       {tab === "物流" ? meta(i, "tracking", i.body) : i.body}
                     </p>
-                    <b>¥ {meta(i, "price", "—")}</b>
+                    <b>
+                      {meta(i, "currency", "¥")} {meta(i, "price", "—")}
+                    </b>
                   </span>
                 </section>
                 <footer>{meta(i, "number", i.time)}</footer>

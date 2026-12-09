@@ -16,6 +16,9 @@ export const layoutSchema = z
     previewLayoutRevision: z.number().int().min(0).default(0),
     apps: workSchema.shape.apps,
     widgets: z.array(widgetSchema).max(24),
+    // Whether the default widgets below were ever seeded, so a player
+    // who removes them does not get them back on the next load.
+    widgetsSeeded: z.boolean().default(false),
     order: z.array(z.string().max(150)).max(500),
     cleared: z.array(z.string()).max(100),
     positions: z
@@ -30,6 +33,21 @@ export const layoutSchema = z
       .default({}),
   })
   .strict();
+// Default home-screen widgets for a work that installs the matching
+// apps: the weather widget (full width) first, then the clock widget.
+// The widget face reads the app's own data, and tapping a widget opens
+// that app, so this only applies when the app is installed.
+export function defaultWidgets(w: Work): Widget[] {
+  const has = (id: string) => w.apps.some((a) => a.id === id && a.installed);
+  return [
+    ...(has("weather")
+      ? [{ id: "widget-weather", type: "weather", size: "medium" } as Widget]
+      : []),
+    ...(has("clock")
+      ? [{ id: "widget-clock", type: "clock", size: "small" } as Widget]
+      : []),
+  ];
+}
 export type DeviceLayout = z.infer<typeof layoutSchema>;
 export type Widget = z.infer<typeof widgetSchema>;
 export type AppConfig = Work["apps"][number];
@@ -54,6 +72,7 @@ export function ensureAppStore(work: Work): Work {
 }
 export function defaultLayout(input: Work): DeviceLayout {
   const w = ensureAppStore(input);
+  const widgets = defaultWidgets(w);
   return {
     version: 1,
     workId: w.id,
@@ -65,8 +84,9 @@ export function defaultLayout(input: Work): DeviceLayout {
           ? { ...a, installed: true, visible: true, folder: "", dock: false }
           : a,
       ),
-    widgets: [],
-    order: [],
+    widgets,
+    widgetsSeeded: true,
+    order: widgets.map((x) => x.id),
     cleared: [],
     positions: {},
   };
@@ -85,6 +105,20 @@ export function validateLayout(raw: unknown, input: Work) {
     throw Error("Dock最多4个App");
   if (layout.widgets.some((w) => known.has(w.id)))
     throw Error("小组件与App ID冲突");
+  if (!layout.widgetsSeeded) {
+    // A stored layout from before widgets were seeded (e.g. a player
+    // returning after the author added the weather/clock apps) gets the
+    // same defaults, up front, without touching their app layout.
+    const seeded = defaultWidgets(w).filter(
+      (x) => !layout.widgets.some((y) => y.id === x.id),
+    );
+    layout.widgets = [...seeded, ...layout.widgets];
+    layout.order = [
+      ...seeded.map((x) => x.id),
+      ...layout.order.filter((id) => !seeded.some((x) => x.id === id)),
+    ];
+    layout.widgetsSeeded = true;
+  }
   layout.apps.push(
     ...w.apps.filter((a) => !layout.apps.some((b) => b.id === a.id)),
   );

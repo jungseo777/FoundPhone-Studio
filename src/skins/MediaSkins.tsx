@@ -368,7 +368,7 @@ function VerticalVideo({ p, item }: { p: Props; item: Item }) {
           aria-label={`作者${item.sender}`}
           onClick={() => p.onItem(item)}
         >
-          <Avatar name={item.sender} />
+          <Avatar name={item.sender} src={item.avatar} />
         </button>
         <button
           aria-label={`喜欢${item.title}`}
@@ -439,6 +439,9 @@ export function TikTokSkin(p: Props) {
       : tab === "Following"
         ? items.filter((i) => i.folder === "关注" || i.folder === "Following")
         : items.filter((i) => i.folder === "个人主页");
+  // The profile tab shows the author's card (avatar, bio, follower
+  // counts from the first video's meta) above their videos.
+  const profile = tab === "Profile" ? list[0] : undefined;
   return (
     <div className="catalog-skin tiktok-ui">
       <Header p={p} />
@@ -456,6 +459,17 @@ export function TikTokSkin(p: Props) {
           For You
         </button>
       </div>
+      {profile && meta(profile, "bio") && (
+        <div className="tiktok-profile">
+          <Avatar name={profile.sender} src={profile.avatar} />
+          <strong>@{profile.sender}</strong>
+          <p>{meta(profile, "bio")}</p>
+          <small>
+            {meta(profile, "followers")} 粉丝 · {meta(profile, "following")}{" "}
+            关注
+          </small>
+        </div>
+      )}
       <div className="vertical-feed">
         {list.map((i) => (
           <VerticalVideo key={i.id} p={p} item={i} />

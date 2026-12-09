@@ -846,6 +846,93 @@
   background: #3acb60;
   justify-content: flex-end;
 }
+/* Alarm + weather popups: a centered card over the app, opened when
+   the app is opened from its widget. */
+.alarm-ring,
+.weather-alert {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.55);
+}
+.alarm-ring-card,
+.weather-alert-card {
+  width: 100%;
+  max-width: 300px;
+  padding: 22px 20px 18px;
+  border-radius: 18px;
+  background: #fff;
+  color: #18181b;
+  text-align: center;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+.alarm-ring-card > strong,
+.weather-alert-card > strong {
+  display: block;
+  font-size: 13px;
+  color: #888;
+  margin-bottom: 8px;
+}
+.alarm-ring-card > output {
+  display: block;
+  font-size: 44px;
+  font-weight: 200;
+  line-height: 1.1;
+}
+.alarm-ring-card > p,
+.weather-alert-card > p {
+  margin: 8px 0 16px;
+  font-size: 15px;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+.alarm-ring-card audio {
+  display: none;
+}
+.alarm-ring-card > button,
+.weather-alert-card > button {
+  width: 100%;
+  padding: 11px;
+  border-radius: 12px;
+  background: #007aff;
+  color: #fff;
+  font-size: 15px;
+}
+.weather-alert-card > p {
+  text-align: left;
+}
+/* TikTok profile tab: author card above the author's videos. */
+.tiktok-profile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 16px 12px;
+  background: #111;
+  text-align: center;
+  flex-shrink: 0;
+}
+.tiktok-profile > .avatar {
+  width: 64px;
+  height: 64px;
+  font-size: 28px;
+}
+.tiktok-profile > strong {
+  font-size: 15px;
+}
+.tiktok-profile > p {
+  margin: 0;
+  font-size: 13px;
+  color: #ccc;
+}
+.tiktok-profile > small {
+  font-size: 12px;
+  color: #999;
+}
 .stopwatch {
   display: flex;
   flex-direction: column;

@@ -381,6 +381,10 @@ export function WeatherSkin(p: Props) {
   const item = p.items[index] || p.items[0],
     hourly = listMeta(item, "hourly"),
     daily = listMeta(item, "daily");
+  // A city flagged with meta.alert pops up its reminder when the
+  // weather app opens; the player can dismiss it with 知道了.
+  const alertText = meta(item, "alert", ""),
+    [alertOpen, setAlertOpen] = useState(true);
   const read = () => {
     if (item) {
       if (p.creator || item.password) p.onItem(item);
@@ -546,6 +550,15 @@ export function WeatherSkin(p: Props) {
           <List size={29} />
         </button>
       </nav>
+      {alertOpen && alertText && (
+        <div className="weather-alert" role="alertdialog" aria-label="天气提醒">
+          <div className="weather-alert-card">
+            <strong>天气提醒</strong>
+            <p>{alertText}</p>
+            <button onClick={() => setAlertOpen(false)}>知道了</button>
+          </div>
+        </div>
+      )}
       {sheet && (
         <div className="weather-native-sheet">
           <header>

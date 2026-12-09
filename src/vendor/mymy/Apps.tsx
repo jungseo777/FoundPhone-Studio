@@ -39,7 +39,10 @@ function grouped(items: Item[]) {
   }));
 }
 // Chat times show the full date, e.g. "2026-11-01 23:11".
-function fullTime(time: string) {
+// A bare "HH:MM" (locally sent messages only carry the virtual
+// clock time) reads as today, using the phone's date.
+function fullTime(time: string, phoneDate?: string) {
+  if (time.length <= 5) return phoneDate ? `${phoneDate} ${time}` : time;
   return time.slice(0, 10) + " " + time.slice(-5);
 }
 export function messageRun(items: Item[], index: number) {
@@ -80,9 +83,69 @@ export function MymyKakao(p: SkinProps) {
     [draft, setDraft] = useState(""),
     [query, setQuery] = useState(""),
     [menu, setMenu] = useState(false);
-  const list = grouped(p.items),
+  // Live messages (meta.live) stay hidden until the player taps the
+  // input in that thread; they are then revealed one by one, and the
+  // quick reply from the last one's meta.reply is offered. Revealed
+  // messages are stored as [body, time] entries, like locally sent
+  // ones, so they survive leaving the thread.
+  const [live, setLive] = useSkinState<string[]>(p, "mymyKktLive", []),
+    [liveReplied, setLiveReplied] = useSkinState<boolean>(
+      p,
+      "mymyKktLiveReplied",
+      false,
+    ),
+    [revealing, setRevealing] = useState(false);
+  const pending = p.items.filter((i) => i.meta.live === "bloo-snow"),
+    pendingRef = useRef(pending);
+  pendingRef.current = pending;
+  const quickReply =
+    p.thread === "Bloo" &&
+    pending.length > 0 &&
+    live.length >= pending.length &&
+    !liveReplied
+      ? pending.at(-1)?.meta.reply || ""
+      : "";
+  useEffect(() => {
+    if (!revealing || p.thread !== "Bloo") return;
+    const list = pendingRef.current;
+    if (live.length >= list.length) return;
+    const timer = setTimeout(() => {
+      const next = list[live.length];
+      setLive([
+        ...live,
+        JSON.stringify([
+          next.body,
+          p.phoneDate && p.virtualTime
+            ? `${p.phoneDate} ${p.virtualTime}`
+            : next.time,
+        ]),
+      ]);
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [revealing, live, p.thread, p.phoneDate, p.virtualTime, setLive]);
+  const startLive = () => {
+    if (
+      p.thread === "Bloo" &&
+      pending.length > 0 &&
+      live.length < pending.length &&
+      !revealing
+    )
+      setRevealing(true);
+  };
+  const sendQuickReply = () => {
+    if (!quickReply) return;
+    setSent([
+      ...sent,
+      JSON.stringify(["Bloo", quickReply, p.virtualTime || "09:41"]),
+    ]);
+    setLiveReplied(true);
+  };
+  // Live messages are hidden from the chat list and the thread until
+  // revealed, so they do not spoil the surprise or change the last
+  // message preview.
+  const list = grouped(p.items.filter((i) => !i.meta.live)),
     messages = [
-      ...p.items.filter((i) => i.title === p.thread),
+      ...p.items.filter((i) => i.title === p.thread && !i.meta.live),
       ...sent.flatMap((raw, index) => {
         try {
           const entry: unknown = JSON.parse(raw);
@@ -108,6 +171,33 @@ export function MymyKakao(p: SkinProps) {
           return [];
         }
       }),
+      ...(p.thread === "Bloo"
+        ? live.flatMap((raw, index) => {
+            try {
+              const entry: unknown = JSON.parse(raw);
+              if (
+                !Array.isArray(entry) ||
+                entry.length !== 2 ||
+                !entry.every((v) => typeof v === "string")
+              )
+                return [];
+              return [
+                makeItem({
+                  id: "live-kkt-" + index,
+                  title: p.thread,
+                  body: entry[0],
+                  time: entry[1],
+                  sender: pending[0]?.sender || "Bloo",
+                  avatar: pending[0]?.avatar || "",
+                  outgoing: false,
+                  meta: {},
+                }),
+              ];
+            } catch {
+              return [];
+            }
+          })
+        : []),
     ],
     scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -151,7 +241,7 @@ export function MymyKakao(p: SkinProps) {
                     <span className="kzt">
                       {m.meta.unread || ""}
                       <br />
-                      {fullTime(m.time)}
+                      {fullTime(m.time, p.phoneDate)}
                     </span>
                   )}
                   <button
@@ -161,13 +251,18 @@ export function MymyKakao(p: SkinProps) {
                     {m.media ? <Media item={m} /> : m.body}
                   </button>
                   {!m.outgoing && run.last && (
-                    <span className="kzt">{fullTime(m.time)}</span>
+                    <span className="kzt">{fullTime(m.time, p.phoneDate)}</span>
                   )}
                 </div>
               );
             })}
             {!messages.length && <Blank />}
           </div>
+          {quickReply && (
+            <button className="kzkreply" onClick={sendQuickReply}>
+              {quickReply}
+            </button>
+          )}
           <form
             className="kzinp"
             onSubmit={(e) => {
@@ -197,6 +292,7 @@ export function MymyKakao(p: SkinProps) {
               placeholder="输入消息"
               value={draft}
               maxLength={2000}
+              onFocus={startLive}
               onChange={(e) => setDraft(e.target.value)}
             />
             <Smile size={22} />
@@ -292,7 +388,7 @@ export function MymyKakao(p: SkinProps) {
                       <small>{tab === "好友" ? last.sender : last.body}</small>
                     </span>
                     <span className="kzkmt">
-                      {fullTime(last.time)}
+                      {fullTime(last.time, p.phoneDate)}
                       {last.meta.unread && (
                         <i className="kzkbd">{last.meta.unread}</i>
                       )}
