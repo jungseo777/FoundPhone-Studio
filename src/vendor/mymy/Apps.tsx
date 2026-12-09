@@ -146,31 +146,9 @@ export function MymyKakao(p: SkinProps) {
   const list = grouped(p.items.filter((i) => !i.meta.live)),
     messages = [
       ...p.items.filter((i) => i.title === p.thread && !i.meta.live),
-      ...sent.flatMap((raw, index) => {
-        try {
-          const entry: unknown = JSON.parse(raw);
-          if (
-            !Array.isArray(entry) ||
-            entry.length !== 3 ||
-            !entry.every((v) => typeof v === "string") ||
-            entry[0] !== p.thread
-          )
-            return [];
-          return [
-            makeItem({
-              id: "local-kkt-" + index,
-              title: entry[0],
-              body: entry[1],
-              time: entry[2],
-              sender: p.owner || "机主",
-              outgoing: true,
-              meta: { local: "true" },
-            }),
-          ];
-        } catch {
-          return [];
-        }
-      }),
+      // Bloo's revealed live messages come before the owner's sent
+      // messages, so a quick reply lands below them, in the owner's
+      // outgoing position at the bottom of the thread.
       ...(p.thread === "Bloo"
         ? live.flatMap((raw, index) => {
             try {
@@ -198,6 +176,31 @@ export function MymyKakao(p: SkinProps) {
             }
           })
         : []),
+      ...sent.flatMap((raw, index) => {
+        try {
+          const entry: unknown = JSON.parse(raw);
+          if (
+            !Array.isArray(entry) ||
+            entry.length !== 3 ||
+            !entry.every((v) => typeof v === "string") ||
+            entry[0] !== p.thread
+          )
+            return [];
+          return [
+            makeItem({
+              id: "local-kkt-" + index,
+              title: entry[0],
+              body: entry[1],
+              time: entry[2],
+              sender: p.owner || "机主",
+              outgoing: true,
+              meta: { local: "true" },
+            }),
+          ];
+        } catch {
+          return [];
+        }
+      }),
     ],
     scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {

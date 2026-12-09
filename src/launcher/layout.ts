@@ -48,6 +48,11 @@ export function defaultWidgets(w: Work): Widget[] {
       : []),
   ];
 }
+// Apps that should appear on the first home page, ahead of the older
+// apps: the apps added in revision 8. A player should see them without
+// swiping; the first page only fits 12 app icons once the widgets take
+// their cells.
+const firstPageApps = ["weather", "clock", "wallet", "taobao", "tiktok"];
 export type DeviceLayout = z.infer<typeof layoutSchema>;
 export type Widget = z.infer<typeof widgetSchema>;
 export type AppConfig = Work["apps"][number];
@@ -86,7 +91,12 @@ export function defaultLayout(input: Work): DeviceLayout {
       ),
     widgets,
     widgetsSeeded: true,
-    order: widgets.map((x) => x.id),
+    order: [
+      ...widgets.map((x) => x.id),
+      ...firstPageApps.filter((id) =>
+        w.apps.some((a) => a.id === id && a.installed),
+      ),
+    ],
     cleared: [],
     positions: {},
   };
@@ -119,9 +129,39 @@ export function validateLayout(raw: unknown, input: Work) {
     ];
     layout.widgetsSeeded = true;
   }
-  layout.apps.push(
-    ...w.apps.filter((a) => !layout.apps.some((b) => b.id === a.id)),
+  // Apps the work installs but the stored layout does not (either
+  // missing entirely, or present from an earlier revision when they
+  // were not installed yet): install them from the work's state.
+  // Presence alone is not enough — a layout saved before revision 8
+  // already lists weather/clock/wallet/taobao/tiktok as not installed,
+  // and without syncing the flag they would never get an icon.
+  const added = w.apps.filter(
+    (a) => a.installed && !layout.apps.some((b) => b.id === a.id && b.installed),
   );
+  for (const a of added) {
+    const existing = layout.apps.find((b) => b.id === a.id);
+    if (existing) {
+      existing.installed = true;
+      existing.visible = a.visible;
+    } else {
+      layout.apps.push(a);
+    }
+  }
+  if (added.length > 0) {
+    // The story gained apps since this layout was saved: give the new
+    // apps the first home-page cells (after the widgets) and re-pack
+    // from scratch, because positions saved for the old grid cannot
+    // make room for them on the first page.
+    const widgetIds = layout.widgets.map((x) => x.id);
+    layout.order = [
+      ...widgetIds,
+      ...added.map((a) => a.id),
+      ...layout.order.filter(
+        (id) => !widgetIds.includes(id) && !added.some((a) => a.id === id),
+      ),
+    ];
+    layout.positions = {};
+  }
   const store = layout.apps.find((a) => a.id === "appstore");
   if (store) {
     store.installed = true;

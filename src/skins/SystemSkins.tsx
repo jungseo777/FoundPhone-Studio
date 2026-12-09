@@ -25,7 +25,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { download } from "../io";
 import { safeMedia, type Item } from "../schema";
 import {
@@ -550,7 +550,11 @@ export function ClockSkin(p: Props) {
   // An alarm flagged with meta.ring pops up as a ringing reminder when
   // the clock app opens; the player can dismiss it with 关闭闹钟.
   const ring = items.find((i) => meta(i, "ring", "") === "true"),
-    [ringing, setRinging] = useState(!!ring);
+    [ringing, setRinging] = useState(!!ring),
+    // Ref to the ringing audio so dismissing the popup stops it
+    // immediately; unmounting the element alone does not reliably stop
+    // playback on every mobile browser.
+    ringAudio = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
     if (!running) return;
     const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
@@ -566,9 +570,20 @@ export function ClockSkin(p: Props) {
             <output>{meta(ring, "clock", ring.time.slice(-5))}</output>
             <p>{ring.title}</p>
             {safeMedia(ring.media) && (
-              <audio autoPlay src={safeMedia(ring.media) ?? undefined} />
+              <audio
+                autoPlay
+                ref={ringAudio}
+                src={safeMedia(ring.media) ?? undefined}
+              />
             )}
-            <button onClick={() => setRinging(false)}>关闭闹钟</button>
+            <button
+              onClick={() => {
+                ringAudio.current?.pause();
+                setRinging(false);
+              }}
+            >
+              关闭闹钟
+            </button>
           </div>
         </div>
       )}

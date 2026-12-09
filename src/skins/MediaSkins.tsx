@@ -16,7 +16,7 @@ import {
   Users,
   Video,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { safeMedia, type Item } from "../schema";
 import {
   Avatar,
@@ -359,9 +359,31 @@ export function BilibiliSkin(p: Props) {
 }
 function VerticalVideo({ p, item }: { p: Props; item: Item }) {
   const [liked, setLiked] = useSkinState<boolean>(p, `liked-${item.id}`, false),
-    [saved, setSaved] = useSkinState<boolean>(p, `saved-${item.id}`, false);
+    [saved, setSaved] = useSkinState<boolean>(p, `saved-${item.id}`, false),
+    boxRef = useRef<HTMLElement | null>(null);
+  // Autoplay the video while it is on screen (so the first video starts
+  // as soon as the app opens, with no play tap) and pause it when it
+  // scrolls away, so only the visible video plays. A manual pause is
+  // respected until the video leaves and re-enters view.
+  useEffect(() => {
+    const box = boxRef.current;
+    const video = box?.querySelector("video");
+    if (!box || !video) return;
+    video.loop = true;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) video.play().catch(() => {});
+          else video.pause();
+        }
+      },
+      { threshold: 0.5 },
+    );
+    io.observe(box);
+    return () => io.disconnect();
+  }, []);
   return (
-    <article className="vertical-video">
+    <article className="vertical-video" ref={boxRef}>
       <Media item={item} />
       <div className="vertical-actions">
         <button
