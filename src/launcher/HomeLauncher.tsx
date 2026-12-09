@@ -172,6 +172,13 @@ export function HomeLauncher(p: Props) {
       return;
     const el = pager.current;
     if (!el) return;
+    // NOTE: no setPointerCapture here on purpose. The pager and the cell
+    // buttons both captured the pointer on pointerdown, and in some
+    // browsers the pager's capture won, so the tap's pointerup and click
+    // never reached the cell and tapping a widget/app did nothing (only a
+    // focus outline). The cell's own capture in `start` (or no capture at
+    // all) is enough: pointerup still lands on the cell, and the swipe is
+    // tracked through the capture-phase move/up handlers on the root.
     swipe.current = {
       pointer: e.pointerId,
       x: e.clientX,
@@ -180,7 +187,6 @@ export function HomeLauncher(p: Props) {
       started: Date.now(),
       active: false,
     };
-    el.setPointerCapture(e.pointerId);
   };
   const moveSwipe = (e: PointerEvent<HTMLDivElement>) => {
     const gesture = swipe.current,
