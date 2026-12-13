@@ -121,6 +121,9 @@ export const workSchema = z.object({
     glassWidgets: z.boolean().default(false),
     // Optional video that pops up when KakaoTalk opens.
     kakaoPopupVideo: z.string().default(""),
+    // Optional gate button label shown over a blurred screen before
+    // the KakaoTalk opening video plays.
+    kakaoPopupGate: z.string().max(120).default(""),
     // Video card that autoplays when the calendar app opens.
     calendarPopupVideo: z.string().default(""),
     // Video that autoplays when the camera app opens; when it ends
@@ -137,6 +140,8 @@ export const workSchema = z.object({
         // Optional ticket stub image shown before the envelope;
         // tapping it reveals the letter.
         ticket: z.string().default(""),
+        // Optional voice line played while the envelope letter shows.
+        audio: z.string().default(""),
       })
       .nullable()
       .default(null),

@@ -300,6 +300,27 @@ function PhoneRuntime({
   const lockedRef = useRef(locked);
   lockedRef.current = locked;
   const [widgetPlaying, setWidgetPlaying] = useState(false);
+  // Music-app player lives here so a song keeps playing on the home
+  // screen; the BGM manager pauses/resumes around its play events.
+  const musicAudioRef = useRef<HTMLAudioElement>(null);
+  const [musicItem, setMusicItem] = useState<Item | null>(null);
+  const [musicPlaying, setMusicPlaying] = useState(false);
+  const musicSrc = musicItem ? safeMedia(musicItem.media) : "";
+  const musicPlayer = {
+    itemId: musicItem?.id || "",
+    playing: musicPlaying,
+    play: (item: Item) => {
+      if (musicItem?.id === item.id)
+        void musicAudioRef.current?.play().catch(() => {});
+      else setMusicItem(item);
+    },
+    toggle: () => {
+      const audio = musicAudioRef.current;
+      if (!audio) return;
+      if (audio.paused) void audio.play().catch(() => {});
+      else audio.pause();
+    },
+  };
   const [widgetTime, setWidgetTime] = useState(0);
   const [widgetDuration, setWidgetDuration] = useState(0);
   const backgroundSrc = safeMedia(work.phone.backgroundAudio);
@@ -502,6 +523,19 @@ function PhoneRuntime({
               data-background-audio="true"
             />
           )}
+          {musicSrc.startsWith("data:audio/") && (
+            <audio
+              ref={musicAudioRef}
+              key={musicItem?.id}
+              src={musicSrc}
+              autoPlay
+              aria-label={`播放${musicItem?.title || ""}`}
+              data-music-audio="true"
+              onPlay={() => setMusicPlaying(true)}
+              onPause={() => setMusicPlaying(false)}
+              onEnded={() => setMusicPlaying(false)}
+            />
+          )}
           {widgetSrc.startsWith("data:audio/") && (
             <audio
               ref={widgetAudioRef}
@@ -610,6 +644,7 @@ function PhoneRuntime({
                     );
                   }}
                   work={work}
+                  musicPlayer={musicPlayer}
                 />
               </AppWindow>
             ) : (
@@ -1030,6 +1065,7 @@ function AppContent({
   onSettings,
   onUi,
   work,
+  musicPlayer,
 }: {
   app: AppPlugin;
   name: string;
@@ -1043,6 +1079,12 @@ function AppContent({
   onSettings?: () => void;
   onUi?: (key: string, value: UiValue) => void;
   work: Work;
+  musicPlayer: {
+    itemId: string;
+    playing: boolean;
+    play: (item: Item) => void;
+    toggle: () => void;
+  };
 }) {
   const [detail, setDetail] = useState<Item | null>(null);
   const [thread, setThread] = useState("");
@@ -1155,6 +1197,8 @@ function AppContent({
               virtualTime={state.time}
               phoneDate={work.phone.date}
               kakaoPopupVideo={work.phone.kakaoPopupVideo}
+              kakaoPopupGate={work.phone.kakaoPopupGate}
+              musicPlayer={musicPlayer}
               calendarPopupVideo={work.phone.calendarPopupVideo}
               cameraPopupVideo={work.phone.cameraPopupVideo}
               commentAvatars={work.phone.commentAvatars}

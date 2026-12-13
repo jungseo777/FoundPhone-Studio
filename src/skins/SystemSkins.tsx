@@ -244,8 +244,8 @@ export function PhotosSkin(p: Props) {
   );
 }
 export function CameraSkin(p: Props) {
-  // Opening video: stories may set phone.cameraPopupVideo; when it
-  // ends (or is closed) the player returns to the home screen.
+  // Opening video: stories may set phone.cameraPopupVideo; it plays
+  // inside the viewfinder like a live shot and returns home at end.
   const popupSrc = !p.creator ? p.cameraPopupVideo || "" : "";
   const [mode, setMode] = useState("照片"),
     [index, setIndex] = useState(0);
@@ -261,7 +261,27 @@ export function CameraSkin(p: Props) {
         <span>{mode === "视频" ? "HD · 30" : "4:3"}</span>
       </div>
       <div className="camera-view">
-        {frame ? <Media item={frame} /> : <p>未设置取景画面</p>}
+        {popupSrc ? (
+          <video
+            className="camera-live-video"
+            src={popupSrc}
+            autoPlay
+            playsInline
+            aria-label="取景视频"
+            onEnded={() => p.onBack()}
+            ref={(el) => {
+              if (el && el.paused && !el.ended)
+                el.play().catch(() => {
+                  el.muted = true;
+                  el.play().catch(() => {});
+                });
+            }}
+          />
+        ) : frame ? (
+          <Media item={frame} />
+        ) : (
+          <p>未设置取景画面</p>
+        )}
         <div className="camera-grid" />
       </div>
       <div className="camera-mode">
@@ -303,14 +323,7 @@ export function CameraSkin(p: Props) {
         </button>
       </div>
       <small className="camera-caption">作者设置的虚构取景内容</small>
-      {popupSrc && (
-        <VideoPopup
-          src={popupSrc}
-          loop={false}
-          onEnded={() => p.onBack()}
-          onClose={() => p.onBack()}
-        />
-      )}
+
     </div>
   );
 }
@@ -809,6 +822,8 @@ export function MusicSkin(p: Props) {
   const play = (i: Item) => {
     setSong(i);
     setPlayId(i.id);
+    // Phone-owned player keeps the song going on the home screen.
+    p.musicPlayer?.play(i);
   };
   return (
     <div className="catalog-skin native-music">
@@ -868,7 +883,28 @@ export function MusicSkin(p: Props) {
             {song.title}
           </button>
           {song.kind === "audio" && safeMedia(song.media) ? (
-            <AudioPlayer p={p} item={song} autoPlay={playId === song.id} />
+            p.musicPlayer ? (
+              <button
+                aria-label={
+                  p.musicPlayer.playing &&
+                  p.musicPlayer.itemId === song.id
+                    ? "暂停"
+                    : "播放"
+                }
+                onClick={() =>
+                  p.musicPlayer!.itemId === song.id
+                    ? p.musicPlayer!.toggle()
+                    : play(song)
+                }
+              >
+                {p.musicPlayer.playing &&
+                p.musicPlayer.itemId === song.id
+                  ? "⏸ 暂停"
+                  : "▶ 播放"}
+              </button>
+            ) : (
+              <AudioPlayer p={p} item={song} autoPlay={playId === song.id} />
+            )
           ) : (
             <button onClick={() => p.onItem(song)}>查看歌曲内容</button>
           )}

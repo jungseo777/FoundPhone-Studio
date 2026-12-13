@@ -82,7 +82,9 @@ export function MymyKakao(p: SkinProps) {
   // Opening video popup: stories may set phone.kakaoPopupVideo; it
   // autoplays in a centered card (not fullscreen) when the app opens.
   const popupSrc = !p.creator ? p.kakaoPopupVideo || "" : "";
-  const [popup, setPopup] = useState(!!popupSrc);
+  const gateLabel = !p.creator ? p.kakaoPopupGate || "" : "";
+  const [popup, setPopup] = useState(!!popupSrc && !gateLabel);
+  const [gate, setGate] = useState(!!popupSrc && !!gateLabel);
   const [tab, setTab] = useSkinState<string>(p, "mymyTab", "聊天"),
     [sent, setSent] = useSkinState<string[]>(p, "mymyKktSent", []),
     [draft, setDraft] = useState(""),
@@ -121,7 +123,7 @@ export function MymyKakao(p: SkinProps) {
     const next = flowPending[0];
     const timer = setTimeout(
       () => setFlowIds((ids) => [...ids, next.id]),
-      350 + Math.min(next.body.length * 24, 750),
+      900 + Math.min(next.body.length * 55, 3200),
     );
     return () => clearTimeout(timer);
   }, [p.creator, p.thread, flowPending.length, flowIds.length]);
@@ -528,8 +530,25 @@ export function MymyKakao(p: SkinProps) {
           )}
         </div>
       )}
-      {popup && popupSrc && (
-        <VideoPopup src={popupSrc} onClose={() => setPopup(false)} />
+      {(gate || popup) && popupSrc && (
+        <>
+          {gate && (
+            <div className="kakao-gate-backdrop">
+              <button
+                className="kakao-gate-button"
+                onClick={() => {
+                  setGate(false);
+                  setPopup(true);
+                }}
+              >
+                {gateLabel}
+              </button>
+            </div>
+          )}
+          {popup && (
+            <VideoPopup src={popupSrc} onClose={() => setPopup(false)} />
+          )}
+        </>
       )}
     </div>
   );

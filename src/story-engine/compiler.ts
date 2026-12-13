@@ -189,6 +189,11 @@ export function compileStory(raw: unknown): { story: Story; work: Work } {
     !safeMedia(s.phone.endingLetter.ticket).startsWith("data:image/")
   )
     fail("phone.endingLetter.ticket", "仅允许受支持的内嵌图片");
+  if (
+    s.phone.endingLetter?.audio &&
+    !safeMedia(s.phone.endingLetter.audio).startsWith("data:audio/")
+  )
+    fail("phone.endingLetter.audio", "仅允许受支持的内嵌音频");
   Object.entries(s.phone.commentAvatars ?? {}).forEach(([name, avatar]) => {
     if (!safeMedia(avatar).startsWith("data:image/"))
       fail(`phone.commentAvatars.${name}`, "仅允许受支持的内嵌图片");
@@ -330,6 +335,7 @@ export function compileStory(raw: unknown): { story: Story; work: Work } {
       backgroundTitle: "",
       glassWidgets: false,
       kakaoPopupVideo: "",
+      kakaoPopupGate: "",
       calendarPopupVideo: "",
       cameraPopupVideo: "",
       endingLetter: null,

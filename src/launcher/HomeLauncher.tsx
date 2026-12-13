@@ -1371,6 +1371,14 @@ export function HomeLauncher(p: Props) {
             setLetterPhase("")
           }
         >
+          {letterPhase === "envelope" &&
+            p.work.phone.endingLetter.audio && (
+              <audio
+                src={p.work.phone.endingLetter.audio}
+                autoPlay
+                aria-label="信件语音"
+              />
+            )}
           {letterPhase === "ticket" ? (
             <img
               className="ending-ticket"

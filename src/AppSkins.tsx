@@ -41,6 +41,7 @@ export type SkinProps = {
   virtualTime?: string;
   phoneDate?: string;
   kakaoPopupVideo?: string;
+  kakaoPopupGate?: string;
   calendarPopupVideo?: string;
   cameraPopupVideo?: string;
   commentAvatars?: Record<string, string>;
@@ -53,6 +54,14 @@ export type SkinProps = {
   onBack: () => void;
   thread: string;
   onThread: (s: string) => void;
+  // Persistent music-app player owned by Phone so playback continues
+  // on the home screen; BGM handoff rides the media play/pause events.
+  musicPlayer?: {
+    itemId: string;
+    playing: boolean;
+    play: (item: Item) => void;
+    toggle: () => void;
+  };
 };
 function Avatar({
   name,
