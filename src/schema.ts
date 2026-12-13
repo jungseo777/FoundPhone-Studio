@@ -124,6 +124,8 @@ export const workSchema = z.object({
     // Optional gate button label shown over a blurred screen before
     // the KakaoTalk opening video plays.
     kakaoPopupGate: z.string().max(120).default(""),
+    // Keep the phone clock frozen at phone.time.
+    freezeTime: z.boolean().default(false),
     // Video card that autoplays when the calendar app opens.
     calendarPopupVideo: z.string().default(""),
     // Video that autoplays when the camera app opens; when it ends

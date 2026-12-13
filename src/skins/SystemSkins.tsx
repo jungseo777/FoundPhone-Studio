@@ -437,15 +437,13 @@ export function CalendarSkin(p: Props) {
   // Opening video popup: stories may set phone.calendarPopupVideo.
   const popupSrc = !p.creator ? p.calendarPopupVideo || "" : "";
   const [popup, setPopup] = useState(!!popupSrc);
-  // Open on the first event's date when the story has one, so a
-  // story whose events all fall in one month opens on that month.
-  // With no events, open on the phone's system date.
+  // Open on the phone's system date; fall back to the first event.
   const firstDate = p.items[0]?.time;
   const phoneDate =
     p.phoneDate && /^\d{4}-\d{2}-\d{2}/.test(p.phoneDate)
       ? p.phoneDate
       : undefined;
-  const openDate = firstDate ?? phoneDate;
+  const openDate = phoneDate ?? firstDate;
   const [month, setMonth] = useState(
       openDate ? Number(openDate.slice(5, 7)) - 1 : 8,
     ),
@@ -524,7 +522,12 @@ export function CalendarSkin(p: Props) {
         <Add p={p} label="添加日程" />
       </div>
       {popup && popupSrc && (
-        <VideoPopup src={popupSrc} onClose={() => setPopup(false)} />
+        <VideoPopup
+          src={popupSrc}
+          loop={false}
+          onEnded={() => setPopup(false)}
+          onClose={() => setPopup(false)}
+        />
       )}
     </div>
   );

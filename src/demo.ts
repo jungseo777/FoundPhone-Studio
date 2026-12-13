@@ -29,6 +29,7 @@ export function createWork(title = "雨停之前"): Work {
       glassWidgets: false,
       kakaoPopupVideo: "",
       kakaoPopupGate: "",
+      freezeTime: false,
       calendarPopupVideo: "",
       cameraPopupVideo: "",
       endingLetter: null,

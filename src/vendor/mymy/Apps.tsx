@@ -546,7 +546,12 @@ export function MymyKakao(p: SkinProps) {
             </div>
           )}
           {popup && (
-            <VideoPopup src={popupSrc} onClose={() => setPopup(false)} />
+            <VideoPopup
+              src={popupSrc}
+              loop={false}
+              onEnded={() => setPopup(false)}
+              onClose={() => setPopup(false)}
+            />
           )}
         </>
       )}
@@ -1149,7 +1154,12 @@ export function MymyX(p: SkinProps) {
         </nav>
       </div>
       {likeVideo && (
-        <VideoPopup src={likeVideo} onClose={() => setLikeVideo("")} />
+        <VideoPopup
+          src={likeVideo}
+          loop={false}
+          onEnded={() => setLikeVideo("")}
+          onClose={() => setLikeVideo("")}
+        />
       )}
     </div>
   );

@@ -336,6 +336,7 @@ export function compileStory(raw: unknown): { story: Story; work: Work } {
       glassWidgets: false,
       kakaoPopupVideo: "",
       kakaoPopupGate: "",
+      freezeTime: false,
       calendarPopupVideo: "",
       cameraPopupVideo: "",
       endingLetter: null,
