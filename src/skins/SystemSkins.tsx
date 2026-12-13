@@ -1,5 +1,6 @@
 export { WeatherSkin, HealthSkin } from "./CalibratedSystemApps";
 import { AudioPlayer, useTrack } from "../audio";
+import { VideoPopup } from "../VideoPopup";
 import { useSkinState } from "../skinState";
 import {
   Calendar,
@@ -243,6 +244,9 @@ export function PhotosSkin(p: Props) {
   );
 }
 export function CameraSkin(p: Props) {
+  // Opening video: stories may set phone.cameraPopupVideo; when it
+  // ends (or is closed) the player returns to the home screen.
+  const popupSrc = !p.creator ? p.cameraPopupVideo || "" : "";
   const [mode, setMode] = useState("照片"),
     [index, setIndex] = useState(0);
   const frames = p.items.filter((i) =>
@@ -299,6 +303,14 @@ export function CameraSkin(p: Props) {
         </button>
       </div>
       <small className="camera-caption">作者设置的虚构取景内容</small>
+      {popupSrc && (
+        <VideoPopup
+          src={popupSrc}
+          loop={false}
+          onEnded={() => p.onBack()}
+          onClose={() => p.onBack()}
+        />
+      )}
     </div>
   );
 }
@@ -409,17 +421,26 @@ export function NotesSkin(p: Props) {
   );
 }
 export function CalendarSkin(p: Props) {
+  // Opening video popup: stories may set phone.calendarPopupVideo.
+  const popupSrc = !p.creator ? p.calendarPopupVideo || "" : "";
+  const [popup, setPopup] = useState(!!popupSrc);
   // Open on the first event's date when the story has one, so a
   // story whose events all fall in one month opens on that month.
+  // With no events, open on the phone's system date.
   const firstDate = p.items[0]?.time;
+  const phoneDate =
+    p.phoneDate && /^\d{4}-\d{2}-\d{2}/.test(p.phoneDate)
+      ? p.phoneDate
+      : undefined;
+  const openDate = firstDate ?? phoneDate;
   const [month, setMonth] = useState(
-      firstDate ? Number(firstDate.slice(5, 7)) - 1 : 8,
+      openDate ? Number(openDate.slice(5, 7)) - 1 : 8,
     ),
     [year, setYear] = useState(
-      firstDate ? Number(firstDate.slice(0, 4)) : 2026,
+      openDate ? Number(openDate.slice(0, 4)) : 2026,
     ),
     [day, setDay] = useState(
-      firstDate ? Number(firstDate.slice(8, 10)) : 1,
+      openDate ? Number(openDate.slice(8, 10)) : 1,
     );
   const prefix = `${year}-${String(month + 1).padStart(2, "0")}`;
   const list = p.items.filter((i) =>
@@ -489,6 +510,9 @@ export function CalendarSkin(p: Props) {
         <Empty items={list} label="当天没有日程" />
         <Add p={p} label="添加日程" />
       </div>
+      {popup && popupSrc && (
+        <VideoPopup src={popupSrc} onClose={() => setPopup(false)} />
+      )}
     </div>
   );
 }
@@ -544,7 +568,13 @@ export function MailSkin(p: Props) {
 }
 export function ClockSkin(p: Props) {
   const { tab, setTab, items } = useContent(p, "闹钟");
-  const [enabled, setEnabled] = useSkinState<string[]>(p, "alarms", []),
+  // Alarms flagged meta.enabled start switched on; the player's own
+  // toggles are saved over this default.
+  const [enabled, setEnabled] = useSkinState<string[]>(
+      p,
+      "alarms",
+      items.filter((i) => meta(i, "enabled", "") === "true").map((i) => i.id),
+    ),
     [seconds, setSeconds] = useState(0),
     [running, setRunning] = useState(false);
   // An alarm flagged with meta.ring pops up as a ringing reminder when
@@ -615,7 +645,12 @@ export function ClockSkin(p: Props) {
               <button onClick={() => p.onItem(i)}>
                 <time>{meta(i, "clock", i.time.slice(-5))}</time>
                 <small>
-                  {tab === "世界时钟" ? meta(i, "city", i.title) : i.title}
+                  {tab === "世界时钟"
+                    ? meta(i, "city", i.title)
+                    : i.title +
+                      (meta(i, "repeat", "")
+                        ? ` · ${meta(i, "repeat", "")}`
+                        : "")}
                 </small>
               </button>
               {tab === "闹钟" ? (
@@ -768,6 +803,13 @@ export function FilesSkin(p: Props) {
 export function MusicSkin(p: Props) {
   const { tab, setTab, items } = useContent(p, "资料库");
   const [song, setSong] = useTrack(p, items);
+  // Tapping a track plays it right away; reopening the app with a
+  // remembered track does not autoplay.
+  const [playId, setPlayId] = useState("");
+  const play = (i: Item) => {
+    setSong(i);
+    setPlayId(i.id);
+  };
   return (
     <div className="catalog-skin native-music">
       <Header p={p} />
@@ -780,7 +822,7 @@ export function MusicSkin(p: Props) {
                 key={g}
                 onClick={() => {
                   const i = items.find((i) => (i.folder || "我的音乐") === g);
-                  if (i) setSong(i);
+                  if (i) play(i);
                 }}
               >
                 <Music size={51} />
@@ -790,14 +832,16 @@ export function MusicSkin(p: Props) {
           </div>
         ) : (
           items.map((i, n) => {
-            const cover = safeMedia(i.media);
+            // A playable track keeps its audio in media and its cover
+            // in avatar; older cover-only tracks keep the cover in media.
+            const cover = safeMedia(i.avatar).startsWith("data:image/")
+              ? safeMedia(i.avatar)
+              : safeMedia(i.media);
             return (
               <button
                 className="music-track"
                 key={i.id}
-                onClick={() => {
-                  setSong(i);
-                }}
+                onClick={() => play(i)}
               >
                 {cover.startsWith("data:image/") ? (
                   <img src={cover} alt="" />
@@ -824,14 +868,14 @@ export function MusicSkin(p: Props) {
             {song.title}
           </button>
           {song.kind === "audio" && safeMedia(song.media) ? (
-            <AudioPlayer p={p} item={song} />
+            <AudioPlayer p={p} item={song} autoPlay={playId === song.id} />
           ) : (
             <button onClick={() => p.onItem(song)}>查看歌曲内容</button>
           )}
           <button
             aria-label="下一首"
             onClick={() =>
-              setSong(
+              play(
                 items[
                   (items.findIndex((i) => i.id === song.id) + 1) % items.length
                 ],

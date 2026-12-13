@@ -407,6 +407,22 @@ export function WeatherSkin(p: Props) {
             <span>最低 {meta(item, "low", "—")}°</span>
           </div>
           <p>{meta(item, "condition", "暂无天气数据")}</p>
+          {(meta(item, "feelsLike", "") ||
+            meta(item, "precipDay", "") ||
+            meta(item, "precipNight", "")) && (
+            <p className="weather-feels">
+              {[
+                meta(item, "feelsLike", "") &&
+                  `体感${meta(item, "feelsLike", "")}`,
+                meta(item, "precipDay", "") &&
+                  `白天降水概率 ${meta(item, "precipDay", "")}`,
+                meta(item, "precipNight", "") &&
+                  `夜间降水概率 ${meta(item, "precipNight", "")}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
           <MoonStar className="weather-moon-art" size={55} />
         </section>
         <button

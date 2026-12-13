@@ -292,16 +292,108 @@ function PhoneRuntime({
   }, [app, work.apps]);
   const displayTime = creator ? work.phone.time : s.time || work.phone.time;
   const plugin = getApp(app);
+  // Ambient background track (phone.backgroundAudio): starts hidden
+  // after unlock, loops, pauses while any foreground video/audio
+  // plays, and resumes when that media pauses or ends.
+  const backgroundAudioRef = useRef<HTMLAudioElement>(null);
+  const widgetAudioRef = useRef<HTMLAudioElement>(null);
+  const lockedRef = useRef(locked);
+  lockedRef.current = locked;
+  const [widgetPlaying, setWidgetPlaying] = useState(false);
+  const [widgetTime, setWidgetTime] = useState(0);
+  const [widgetDuration, setWidgetDuration] = useState(0);
+  const backgroundSrc = safeMedia(work.phone.backgroundAudio);
+  const widgetTrackId =
+    work.home?.widgets.find((w) => w.type === "music")?.itemId || "";
+  const widgetTrack =
+    work.data.music?.find((i) => i.id === widgetTrackId) ??
+    work.data.music?.find((i) => i.kind === "audio");
+  const widgetSrc = widgetTrack ? safeMedia(widgetTrack.media) : "";
+  const foregroundMediaPlaying = () =>
+    [...document.querySelectorAll("audio,video")].some(
+      (el) =>
+        el !== backgroundAudioRef.current &&
+        !(el as HTMLMediaElement).paused &&
+        !(el as HTMLMediaElement).ended,
+    );
+  const playBackground = () => {
+    const bg = backgroundAudioRef.current;
+    if (!bg || creator || lockedRef.current || foregroundMediaPlaying())
+      return;
+    bg.volume = 0.85;
+    void bg.play().catch(() => {});
+  };
+  useEffect(() => {
+    if (!backgroundSrc) return;
+    if (locked) {
+      backgroundAudioRef.current?.pause();
+      widgetAudioRef.current?.pause();
+      return;
+    }
+    playBackground();
+    // Browsers may refuse the first play() outside a direct gesture;
+    // retry on the next pointer interaction after unlock.
+    const retry = () => playBackground();
+    document.addEventListener("pointerdown", retry);
+    return () => document.removeEventListener("pointerdown", retry);
+  }, [locked, backgroundSrc, creator]);
+  useEffect(() => {
+    if (!backgroundSrc) return;
+    const onPlay = (e: Event) => {
+      if (e.target !== backgroundAudioRef.current)
+        backgroundAudioRef.current?.pause();
+    };
+    const onStop = (e: Event) => {
+      if (e.target !== backgroundAudioRef.current) playBackground();
+    };
+    document.addEventListener("play", onPlay, true);
+    document.addEventListener("pause", onStop, true);
+    document.addEventListener("ended", onStop, true);
+    return () => {
+      document.removeEventListener("play", onPlay, true);
+      document.removeEventListener("pause", onStop, true);
+      document.removeEventListener("ended", onStop, true);
+    };
+  }, [backgroundSrc, creator]);
+  const toggleWidgetTrack = () => {
+    const audio = widgetAudioRef.current;
+    if (!audio) return;
+    if (audio.paused) void audio.play().catch(() => {});
+    else audio.pause();
+  };
+  const seekWidgetTrack = (fraction: number) => {
+    const audio = widgetAudioRef.current;
+    if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0)
+      return;
+    audio.currentTime = fraction * audio.duration;
+    setWidgetTime(audio.currentTime);
+  };
+  // Previous/next on a single-track widget restart the track and play.
+  const restartWidgetTrack = () => {
+    const audio = widgetAudioRef.current;
+    if (!audio) return;
+    audio.currentTime = 0;
+    setWidgetTime(0);
+    void audio.play().catch(() => {});
+  };
   useEffect(() => {
     const count = s.notifications.length;
-    if (!locked && work.phone.notifications && count > noticesSeen.current) {
+    // Notifications that arrive while locked (e.g. the start event's
+    // welcome message) banner right after unlock, so do not mark them
+    // seen until the banner has actually shown.
+    if (locked) return;
+    if (
+      work.phone.notifications &&
+      work.phone.unlockBanner &&
+      count > noticesSeen.current
+    ) {
       setBanner(s.notifications.at(-1) || "");
       const timer = setTimeout(() => setBanner(""), 4500);
       noticesSeen.current = count;
       return () => clearTimeout(timer);
     }
     noticesSeen.current = count;
-  }, [s.notifications.length, locked, work.phone.notifications]);
+  }, [s.notifications.length, locked, work.phone.notifications, work.phone.unlockBanner]);
   const dismissNotice = (index: number) =>
     update({
       ...runtimeRef.current,
@@ -399,6 +491,35 @@ function PhoneRuntime({
               <div className="wallpaper-orb orb-one" />
               <div className="wallpaper-orb orb-two" />
             </>
+          )}
+          {backgroundSrc.startsWith("data:audio/") && (
+            <audio
+              ref={backgroundAudioRef}
+              src={backgroundSrc}
+              loop
+              preload="auto"
+              aria-hidden="true"
+              data-background-audio="true"
+            />
+          )}
+          {widgetSrc.startsWith("data:audio/") && (
+            <audio
+              ref={widgetAudioRef}
+              src={widgetSrc}
+              preload="metadata"
+              aria-label={`小组件播放${widgetTrack?.title || ""}`}
+              data-widget-audio="true"
+              onLoadedMetadata={(e) =>
+                setWidgetDuration(e.currentTarget.duration || 0)
+              }
+              onTimeUpdate={(e) => setWidgetTime(e.currentTarget.currentTime)}
+              onPlay={() => setWidgetPlaying(true)}
+              onPause={() => setWidgetPlaying(false)}
+              onEnded={() => {
+                setWidgetPlaying(false);
+                setWidgetTime(0);
+              }}
+            />
           )}
           <div className="status-bar">
             <button
@@ -504,9 +625,34 @@ function PhoneRuntime({
                 importLayout={deviceLayout.importLayout}
                 error={deviceLayout.error}
                 open={open}
+                onSignal={
+                  creator
+                    ? undefined
+                    : (key) =>
+                        update(
+                          dispatch(
+                            work,
+                            runtimeRef.current,
+                            "variable",
+                            `ui:home:${key}`,
+                          ),
+                        )
+                }
                 onFolder={setFolder}
                 search={() => setPanel("search")}
                 time={displayTime}
+                musicWidget={
+                  widgetTrack
+                    ? {
+                        playing: widgetPlaying,
+                        time: widgetTime,
+                        duration: widgetDuration,
+                        toggle: toggleWidgetTrack,
+                        seek: seekWidgetTrack,
+                        restart: restartWidgetTrack,
+                      }
+                    : undefined
+                }
                 icon={(a, small) => (
                   <AppIcon
                     key={a.id}
@@ -1005,8 +1151,13 @@ function AppContent({
             <Skin
               appId={app.id}
               owner={work.phone.owner}
+              ownerAvatar={work.phone.ownerAvatar}
               virtualTime={state.time}
               phoneDate={work.phone.date}
+              kakaoPopupVideo={work.phone.kakaoPopupVideo}
+              calendarPopupVideo={work.phone.calendarPopupVideo}
+              cameraPopupVideo={work.phone.cameraPopupVideo}
+              commentAvatars={work.phone.commentAvatars}
               ui={state.ui?.[app.id]}
               onUi={creator ? undefined : onUi}
               name={name}

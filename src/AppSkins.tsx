@@ -37,8 +37,13 @@ export type SkinProps = {
   onUi?: (key: string, value: UiValue) => void;
   appId?: string;
   owner?: string;
+  ownerAvatar?: string;
   virtualTime?: string;
   phoneDate?: string;
+  kakaoPopupVideo?: string;
+  calendarPopupVideo?: string;
+  cameraPopupVideo?: string;
+  commentAvatars?: Record<string, string>;
   name: string;
   items: Item[];
   creator: boolean;

@@ -1,5 +1,5 @@
 import JSZip from "jszip";
-import { validateWork, type Work, safeMedia } from "./schema";
+import { validateWork, dedupeWorkMedia, type Work, safeMedia } from "./schema";
 const MAX = 100 * 1024 * 1024;
 export function download(data: Blob, name: string) {
   const a = document.createElement("a");
@@ -12,13 +12,15 @@ export function download(data: Blob, name: string) {
 }
 export function jsonExport(w: Work) {
   download(
-    new Blob([JSON.stringify(w, null, 2)], { type: "application/json" }),
+    new Blob([JSON.stringify(dedupeWorkMedia(w), null, 2)], {
+      type: "application/json",
+    }),
     `${w.title}.foundphone.json`,
   );
 }
 export async function backup(w: Work) {
   const zip = new JSZip();
-  zip.file("work.json", JSON.stringify(w, null, 2));
+  zip.file("work.json", JSON.stringify(dedupeWorkMedia(w), null, 2));
   zip.file(
     "README.txt",
     "FoundPhone Studio 完整作品备份。素材以 data URL 保存在 work.json。可在创作器中直接导入 ZIP。用户作品的版权由作者自行决定。",
@@ -77,7 +79,7 @@ export async function staticExport(w: Work) {
     if (!r.ok) throw Error("运行器资源缺失");
     zip.file(file === "player.html" ? "index.html" : file, await r.blob());
   }
-  zip.file("work.json", JSON.stringify(w));
+  zip.file("work.json", JSON.stringify(dedupeWorkMedia(w)));
   zip.file(
     "DEPLOY.txt",
     "将此目录上传到 GitHub Pages、Cloudflare Pages、Vercel 或任意静态服务器。不包含创作器。双击 index.html 会受浏览器模块安全策略限制，请通过 HTTP(S) 访问。本地预览：npx serve .\n请保留 LICENSE、THIRD_PARTY_LICENSES.txt 和 BRAND_NOTICE.txt。",

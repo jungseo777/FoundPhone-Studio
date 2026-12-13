@@ -25,8 +25,8 @@ describe("device layout", () => {
       a.folder = "";
     });
     l.widgets = [
-      { id: "widget-calendar", type: "calendar", size: "medium" },
-      { id: "widget-notes", type: "notes", size: "large" },
+      { id: "widget-calendar", type: "calendar", size: "medium", itemId: "", text: "" },
+      { id: "widget-notes", type: "notes", size: "large", itemId: "", text: "" },
     ];
     l.order = l.widgets.map((w) => w.id);
     const pages = packHome(homeEntries(l));
@@ -43,10 +43,25 @@ describe("device layout", () => {
           }
     }
   });
+  it("packs an xlarge widget across the full 4x6 page", () => {
+    const l = defaultLayout(work());
+    l.widgets = [
+      { id: "widget-music", type: "music", size: "xlarge", itemId: "", text: "" },
+    ];
+    l.order = ["widget-music"];
+    l.positions = { "widget-music": { page: 0, x: 0, y: 0 } };
+    const pages = packHome(homeEntries(l), l.positions);
+    expect(pages[0].find((c) => c.entry.key === "widget-music")).toMatchObject({
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 6,
+    });
+  });
   it("reorders entries and round-trips typed install and widget states", () => {
     const w = work(),
       l = defaultLayout(w);
-    l.widgets = [{ id: "widget-clock", type: "clock", size: "small" }];
+    l.widgets = [{ id: "widget-clock", type: "clock", size: "small", itemId: "", text: "" }];
     const before = homeEntries(l).map((e) => e.key);
     moveHome(l, before[0], before[1]);
     expect(homeEntries(l)[0].key).toBe(before[1]);
@@ -105,7 +120,7 @@ it("migrates preview folders once while preserving custom folders and widgets", 
   old.apps.find((a) => a.id === "douyin")!.folder = "国内";
   old.apps.find((a) => a.id === "instagram")!.folder = "国际";
   old.apps.find((a) => a.id === "clock")!.folder = "我的工具";
-  old.widgets.push({ id: "widget-keep", type: "battery", size: "small" });
+  old.widgets.push({ id: "widget-keep", type: "battery", size: "small", itemId: "", text: "" });
   const migrated = validateLayout(old, w);
   for (const id of ["wechat", "douyin", "instagram"])
     expect(migrated.apps.find((a) => a.id === id)!.folder).toBe("");

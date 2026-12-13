@@ -375,8 +375,11 @@ export function RedbookSkin(p: Props) {
   );
 }
 export function PinterestSkin(p: Props) {
-  const { tab, setTab, q, setQ, items } = useContent(p, "发现");
+  const { tab, setTab, q, setQ, items: all } = useContent(p, "发现");
   const [board, setBoard] = useState("");
+  // A meta.profile item carries the account card only; it is not a pin.
+  const profile = all.find((i) => i.meta.profile === "true"),
+    items = all.filter((i) => i !== profile);
   const list = board
     ? items.filter((i) => (i.folder || "未分类") === board)
     : items;
@@ -384,6 +387,17 @@ export function PinterestSkin(p: Props) {
     <div className="catalog-skin pinterest-ui">
       <Header p={p} />
       <div className="catalog-scroll">
+        {profile && tab === "发现" && !board && (
+          <div className="pinterest-profile">
+            <Avatar name={profile.sender} src={profile.avatar} />
+            <strong>{profile.sender}</strong>
+            {profile.meta.bio && <p>{profile.meta.bio}</p>}
+            <small>
+              {profile.meta.followers ?? "—"} 粉丝 ·{" "}
+              {profile.meta.following ?? "—"} 关注
+            </small>
+          </div>
+        )}
         {tab === "收藏板" && !board ? (
           <>
             <h1>收藏板</h1>

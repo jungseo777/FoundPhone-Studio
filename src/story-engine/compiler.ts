@@ -76,6 +76,7 @@ export const storySchema = z
       .default([]),
     content: z.record(z.string(), z.array(content)).default({}),
     variables: workSchema.shape.variables.default({}),
+    home: workSchema.shape.home,
     events: z.array(event).default([]),
     tests: z
       .array(
@@ -161,6 +162,37 @@ export function compileStory(raw: unknown): { story: Story; work: Work } {
   };
   for (const [app, items] of Object.entries(s.content))
     items.forEach((i, n) => add(app, i, `content.${app}.${n}`));
+  if (s.phone.ownerAvatar && !safeMedia(s.phone.ownerAvatar))
+    fail("phone.ownerAvatar", "无效头像");
+  if (
+    s.phone.backgroundAudio &&
+    !safeMedia(s.phone.backgroundAudio).startsWith("data:audio/")
+  )
+    fail("phone.backgroundAudio", "仅允许受支持的内嵌音频");
+  if (
+    s.phone.kakaoPopupVideo &&
+    !safeMedia(s.phone.kakaoPopupVideo).startsWith("data:video/")
+  )
+    fail("phone.kakaoPopupVideo", "仅允许受支持的内嵌视频");
+  if (
+    s.phone.calendarPopupVideo &&
+    !safeMedia(s.phone.calendarPopupVideo).startsWith("data:video/")
+  )
+    fail("phone.calendarPopupVideo", "仅允许受支持的内嵌视频");
+  if (
+    s.phone.cameraPopupVideo &&
+    !safeMedia(s.phone.cameraPopupVideo).startsWith("data:video/")
+  )
+    fail("phone.cameraPopupVideo", "仅允许受支持的内嵌视频");
+  if (
+    s.phone.endingLetter?.ticket &&
+    !safeMedia(s.phone.endingLetter.ticket).startsWith("data:image/")
+  )
+    fail("phone.endingLetter.ticket", "仅允许受支持的内嵌图片");
+  Object.entries(s.phone.commentAvatars ?? {}).forEach(([name, avatar]) => {
+    if (!safeMedia(avatar).startsWith("data:image/"))
+      fail(`phone.commentAvatars.${name}`, "仅允许受支持的内嵌图片");
+  });
   s.contacts.forEach((c, n) => {
     if (c.avatar && !safeMedia(c.avatar))
       fail(`contacts.${n}.avatar`, "无效头像");
@@ -202,7 +234,10 @@ export function compileStory(raw: unknown): { story: Story; work: Work } {
             senderId === "owner"
               ? s.phone.owner
               : contacts.get(senderId || "")?.name || m.sender || s.phone.owner,
-          avatar: m.avatar || contacts.get(senderId || "")?.avatar || "",
+          avatar:
+            m.avatar ||
+            contacts.get(senderId || "")?.avatar ||
+            (senderId === "owner" ? s.phone.ownerAvatar || "" : ""),
           outgoing: senderId === "owner" || m.outgoing,
           meta: {
             ...m.meta,
@@ -233,8 +268,16 @@ export function compileStory(raw: unknown): { story: Story; work: Work } {
       Object.values(data)
         .flat()
         .map((i) => i.id),
-    ),
-    nodeIds = new Set(nodes.map((n) => n.id));
+    );
+  s.home?.widgets.forEach((w, n) => {
+    if (w.itemId && !itemIds.has(w.itemId))
+      fail(`home.widgets.${n}.itemId`, "小组件引用的内容不存在");
+    if (["photos", "music"].includes(w.type) && !installed.has(w.type))
+      fail(`home.widgets.${n}.type`, "小组件 App 未安装");
+    if (w.type === "time" && !installed.has("clock"))
+      fail(`home.widgets.${n}.type`, "时间小组件需要时钟 App");
+  });
+  const nodeIds = new Set(nodes.map((n) => n.id));
   nodes.forEach((n, i) => {
     n.next.forEach((x, j) => {
       if (!nodeIds.has(x)) fail(`events.${i}.next.${j}`, "不存在的节点: " + x);
@@ -278,8 +321,22 @@ export function compileStory(raw: unknown): { story: Story; work: Work } {
       battery: 86,
       network: "5G",
       notifications: true,
+      unlockBanner: true,
+      ownerAvatar: "",
+      lockSubtitle: "",
+      lockHideDate: false,
+      lockTimeWeight: 600,
+      backgroundAudio: "",
+      backgroundTitle: "",
+      glassWidgets: false,
+      kakaoPopupVideo: "",
+      calendarPopupVideo: "",
+      cameraPopupVideo: "",
+      endingLetter: null,
+      commentAvatars: {},
       ...s.phone,
     },
+    ...(s.home ? { home: s.home } : {}),
     apps: [...registry]
       .sort((a, b) => {
         const ids = s.installedApps.map((x) =>

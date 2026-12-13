@@ -27,6 +27,15 @@ export default defineConfig(({ command }) => ({
         clientsClaim: true,
         globPatterns: ["**/*.{js,css,html,svg,json,txt,png,jpg}"],
         maximumFileSizeToCacheInBytes: 4000000,
+        // Dual-story site: the root story's service worker scope covers
+        // subpath stories too, and its navigation fallback would serve
+        // the root index.html for a subpath story's first visit. The
+        // dual build sets PWA_NAV_DENY_SUBPATH for the root build only,
+        // so subpath navigations fall through to the network (and then
+        // to that story's own narrower-scoped service worker).
+        navigateFallbackDenylist: process.env.PWA_NAV_DENY_SUBPATH
+          ? [new RegExp(process.env.PWA_NAV_DENY_SUBPATH)]
+          : [],
       },
     }),
   ],

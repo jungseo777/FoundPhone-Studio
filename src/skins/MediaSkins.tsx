@@ -455,15 +455,20 @@ export function DouyinSkin(p: Props) {
 }
 export function TikTokSkin(p: Props) {
   const { tab, setTab, items } = useContent(p, "For You");
+  // A meta.profile item carries the account card only; it is not a
+  // video and stays out of every feed.
+  const profileItem = items.find((i) => meta(i, "profile", "") === "true"),
+    feed = items.filter((i) => i !== profileItem);
   const list =
     tab === "For You"
-      ? items
+      ? feed
       : tab === "Following"
-        ? items.filter((i) => i.folder === "关注" || i.folder === "Following")
-        : items.filter((i) => i.folder === "个人主页");
+        ? feed.filter((i) => i.folder === "关注" || i.folder === "Following")
+        : feed.filter((i) => i.folder === "个人主页");
   // The profile tab shows the author's card (avatar, bio, follower
-  // counts from the first video's meta) above their videos.
-  const profile = tab === "Profile" ? list[0] : undefined;
+  // counts from the profile item, else the first video's meta).
+  const profile =
+    tab === "Profile" ? (profileItem ?? list[0]) : undefined;
   return (
     <div className="catalog-skin tiktok-ui">
       <Header p={p} />

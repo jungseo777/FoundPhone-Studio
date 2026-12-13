@@ -19,6 +19,19 @@ export function createWork(title = "雨停之前"): Work {
       battery: 86,
       network: "5G",
       notifications: true,
+      unlockBanner: true,
+      ownerAvatar: "",
+      lockSubtitle: "",
+      lockHideDate: false,
+      lockTimeWeight: 600,
+      backgroundAudio: "",
+      backgroundTitle: "",
+      glassWidgets: false,
+      kakaoPopupVideo: "",
+      calendarPopupVideo: "",
+      cameraPopupVideo: "",
+      endingLetter: null,
+      commentAvatars: {},
     },
     apps: registry.map((a) => ({
       id: a.id,
@@ -57,6 +70,7 @@ export function createWork(title = "雨停之前"): Work {
     data: {},
     variables: { found: false },
     nodes: [],
+    mediaRefs: {},
     mode: "mixed",
   };
   for (const a of registry)

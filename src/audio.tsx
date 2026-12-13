@@ -15,7 +15,15 @@ export function useTrack(
     },
   ];
 }
-export function AudioPlayer({ p, item }: { p: SkinProps; item: Item }) {
+export function AudioPlayer({
+  p,
+  item,
+  autoPlay = false,
+}: {
+  p: SkinProps;
+  item: Item;
+  autoPlay?: boolean;
+}) {
   const last = useRef(-1);
   const element = useRef<HTMLAudioElement>(null);
   const key = `audio-${item.id}`,
@@ -48,8 +56,12 @@ export function AudioPlayer({ p, item }: { p: SkinProps; item: Item }) {
     audio.addEventListener("loadedmetadata", restore, { once: true });
     return () => audio.removeEventListener("loadedmetadata", restore);
   }, [item.id]);
+  useEffect(() => {
+    if (autoPlay) element.current?.play().catch(() => {});
+  }, [autoPlay, item.id]);
   return (
     <audio
+      key={item.id}
       ref={element}
       controls
       src={safeMedia(item.media)}

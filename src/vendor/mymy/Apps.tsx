@@ -29,6 +29,7 @@ import {
 import type { SkinProps } from "../../AppSkins";
 import { Avatar, Media } from "../../skins/shared";
 import { useSkinState } from "../../skinState";
+import { VideoPopup } from "../../VideoPopup";
 import { makeItem, safeMedia, type Item } from "../../schema";
 import "./ui.css";
 import "./adapter.css";
@@ -78,6 +79,10 @@ function Back({ onClick }: { onClick: () => void }) {
   );
 }
 export function MymyKakao(p: SkinProps) {
+  // Opening video popup: stories may set phone.kakaoPopupVideo; it
+  // autoplays in a centered card (not fullscreen) when the app opens.
+  const popupSrc = !p.creator ? p.kakaoPopupVideo || "" : "";
+  const [popup, setPopup] = useState(!!popupSrc);
   const [tab, setTab] = useSkinState<string>(p, "mymyTab", "聊天"),
     [sent, setSent] = useSkinState<string[]>(p, "mymyKktSent", []),
     [draft, setDraft] = useState(""),
@@ -95,6 +100,49 @@ export function MymyKakao(p: SkinProps) {
       false,
     ),
     [revealing, setRevealing] = useState(false);
+  // Flow threads (meta.flow): the whole conversation replays in real
+  // time on first opening — messages appear one by one with delays
+  // scaled by their length, while their timestamps flow forward from
+  // the thread's start time. Revealed message IDs persist, a skip
+  // button reveals the rest, and the chat list previews the latest
+  // revealed message (the first one before any reveal).
+  const [flowIds, setFlowIds] = useSkinState<string[]>(p, "mymyKktFlow", []);
+  const flowForThread = p.items.filter(
+      (i) => i.meta.flow && i.title === p.thread,
+    ),
+    flowPending = flowForThread.filter((i) => !flowIds.includes(i.id)),
+    firstFlowIds = new Set(
+      [...new Set(p.items.filter((i) => i.meta.flow).map((i) => i.title))].map(
+        (title) => p.items.find((i) => i.meta.flow && i.title === title)!.id,
+      ),
+    );
+  useEffect(() => {
+    if (p.creator || !p.thread || !flowPending.length) return;
+    const next = flowPending[0];
+    const timer = setTimeout(
+      () => setFlowIds((ids) => [...ids, next.id]),
+      350 + Math.min(next.body.length * 24, 750),
+    );
+    return () => clearTimeout(timer);
+  }, [p.creator, p.thread, flowPending.length, flowIds.length]);
+  const showAllFlow = () =>
+    setFlowIds((ids) => [
+      ...ids,
+      ...flowPending.map((i) => i.id).filter((id) => !ids.includes(id)),
+    ]);
+  // When a flow thread finishes revealing, tell the story engine once
+  // per thread opening so an ending can hang off "finished reading"
+  // (ui:kakao:flowDone-<meta.flow>). Stories without a node listening
+  // for it are unaffected.
+  const flowDoneFor = useRef("");
+  useEffect(() => {
+    if (p.creator || !p.thread || !flowForThread.length || flowPending.length)
+      return;
+    const flowId = flowForThread[0].meta.flow;
+    if (!flowId || flowDoneFor.current === p.thread) return;
+    flowDoneFor.current = p.thread;
+    p.onUi?.(`flowDone-${flowId}`, true);
+  }, [p.creator, p.thread, flowForThread.length, flowPending.length]);
   const pending = p.items.filter((i) => i.meta.live === "bloo-snow"),
     pendingRef = useRef(pending);
   pendingRef.current = pending;
@@ -143,9 +191,23 @@ export function MymyKakao(p: SkinProps) {
   // Live messages are hidden from the chat list and the thread until
   // revealed, so they do not spoil the surprise or change the last
   // message preview.
-  const list = grouped(p.items.filter((i) => !i.meta.live)),
+  const list = grouped(
+      p.items.filter(
+        (i) =>
+          !i.meta.live &&
+          (!i.meta.flow ||
+            p.creator ||
+            flowIds.includes(i.id) ||
+            firstFlowIds.has(i.id)),
+      ),
+    ),
     messages = [
-      ...p.items.filter((i) => i.title === p.thread && !i.meta.live),
+      ...p.items.filter(
+        (i) =>
+          i.title === p.thread &&
+          !i.meta.live &&
+          (!i.meta.flow || p.creator || flowIds.includes(i.id)),
+      ),
       // Bloo's revealed live messages come before the owner's sent
       // messages, so a quick reply lands below them, in the owner's
       // outgoing position at the bottom of the thread.
@@ -260,7 +322,32 @@ export function MymyKakao(p: SkinProps) {
               );
             })}
             {!messages.length && <Blank />}
+            {!p.creator && flowPending.length > 0 && !flowPending[0].outgoing && (
+              <div className="kzm kzot first kztyping" aria-label="对方正在输入">
+                {messages.at(-1)?.sender !== flowPending[0].sender && (
+                  <>
+                    <div className="kzmav">
+                      <Avatar
+                        name={flowPending[0].sender}
+                        src={flowPending[0].avatar}
+                      />
+                    </div>
+                    <div className="kzmn">{flowPending[0].sender}</div>
+                  </>
+                )}
+                <span className="kzbub kztyping-dots">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              </div>
+            )}
           </div>
+          {!p.creator && flowPending.length > 0 && (
+            <button className="kzkflow-skip" onClick={showAllFlow}>
+              全部显示
+            </button>
+          )}
           {quickReply && (
             <button className="kzkreply" onClick={sendQuickReply}>
               {quickReply}
@@ -371,6 +458,15 @@ export function MymyKakao(p: SkinProps) {
             <div className="kzksec">
               {tab === "好友" ? "好友" : "全部聊天"} {list.length}
             </div>
+            {tab === "好友" && (
+              <div className="kzkme">
+                <Avatar name={p.owner || "机主"} src={p.ownerAvatar || ""} />
+                <span className="kzkn">
+                  <b>{p.owner || "机主"}</b>
+                  <small>我的主页</small>
+                </span>
+              </div>
+            )}
             {list
               .filter((g) => g.title.includes(query.trim()))
               .map((g) => {
@@ -378,7 +474,13 @@ export function MymyKakao(p: SkinProps) {
                 // The row shows the other person, not whoever sent the last
                 // message: when the last message is ours, last.avatar is
                 // empty and the row falls back to our initial.
-                const peer = g.items.filter((m) => !m.outgoing).at(-1);
+                // Flow threads may preview only the owner's first
+                // message before reveal; the row avatar must still be
+                // the other person, so fall back to any peer message
+                // in the full thread.
+                const peer =
+                  g.items.filter((m) => !m.outgoing).at(-1) ??
+                  p.items.find((m) => m.title === g.title && !m.outgoing);
                 return (
                   <button
                     className="kzkr kzkcr"
@@ -425,6 +527,9 @@ export function MymyKakao(p: SkinProps) {
             </div>
           )}
         </div>
+      )}
+      {popup && popupSrc && (
+        <VideoPopup src={popupSrc} onClose={() => setPopup(false)} />
       )}
     </div>
   );
@@ -629,16 +734,19 @@ export function MymyInstagram(p: SkinProps) {
                     <small>帖子</small>
                   </div>
                   <div>
-                    <b>—</b>
+                    <b>{mine[0]?.meta.followers ?? "—"}</b>
                     <small>粉丝</small>
                   </div>
                   <div>
-                    <b>—</b>
+                    <b>{mine[0]?.meta.following ?? "—"}</b>
                     <small>关注</small>
                   </div>
                 </div>
               </div>
               <p className="pn">{mine[0]?.sender || p.owner}</p>
+              {mine[0]?.meta.bio && (
+                <p className="pbio">{mine[0].meta.bio}</p>
+              )}
               <div className="ptab">
                 <div className="on">
                   <Grid />
@@ -721,12 +829,25 @@ export function MymyInstagram(p: SkinProps) {
                 ...replies
                   .filter((r) => r.startsWith(sheet.id + "\t"))
                   .map((r) => r.split("\t").slice(1).join("\t")),
-              ].map((c, n) => (
-                <p key={n}>
-                  <Avatar name={c.split(":")[0]} />
-                  {c}
-                </p>
-              ))}
+              ].map((c, n) => {
+                // Comment avatars come from phone.commentAvatars; the
+                // post author's own comments fall back to the post
+                // avatar.
+                const avatars = p.commentAvatars ?? {};
+                const sender = c.split(":")[0].split(" 回复 ")[0].trim();
+                return (
+                  <p key={n}>
+                    <Avatar
+                      name={sender}
+                      src={
+                        avatars[sender] ||
+                        (sender === sheet.sender ? sheet.avatar : "")
+                      }
+                    />
+                    {c}
+                  </p>
+                );
+              })}
             </div>
             <form
               className="cmb2"
@@ -835,7 +956,8 @@ export function MymyX(p: SkinProps) {
     [likes, setLikes] = useSkinState<string[]>(p, "mymyXLikes", []),
     [reposts, setReposts] = useSkinState<string[]>(p, "mymyXReposts", []),
     [marks, setMarks] = useSkinState<string[]>(p, "mymyXMarks", []),
-    [query, setQuery] = useState("");
+    [query, setQuery] = useState(""),
+    [likeVideo, setLikeVideo] = useState("");
   const isLiked = (id: string) =>
     typeof p.ui?.["liked-" + id] === "boolean"
       ? Boolean(p.ui["liked-" + id])
@@ -881,8 +1003,28 @@ export function MymyX(p: SkinProps) {
             placeholder="搜索"
           />
         )}
+        {(() => {
+          // A meta.profile item carries the account card only; it is
+          // not a post and stays out of the feed.
+          const profile = p.items.find((i) => i.meta.profile === "true");
+          return profile ? (
+            <div className="kzxprofile">
+              <Avatar name={profile.sender} src={profile.avatar} />
+              <div>
+                <b>{profile.sender}</b>
+                <small>@{profile.meta.handle || profile.sender}</small>
+                {profile.meta.bio && <p>{profile.meta.bio}</p>}
+                <small>
+                  {profile.meta.following ?? "—"} 关注 ·{" "}
+                  {profile.meta.followers ?? "—"} 粉丝
+                </small>
+              </div>
+            </div>
+          ) : null;
+        })()}
         <div className="kzxfd">
           {p.items
+            .filter((i) => i.meta.profile !== "true" && !i.meta.likeVideoFor)
             .filter((i) => (i.title + i.body).includes(query))
             .map((i) => (
               <article className="kzxt" key={i.id}>
@@ -935,8 +1077,17 @@ export function MymyX(p: SkinProps) {
                       aria-label={"点赞" + i.title}
                       aria-pressed={isLiked(i.id)}
                       onClick={() => {
+                        const liking = !isLiked(i.id);
                         toggle(i.id, likes, setLikes);
-                        p.onUi?.("liked-" + i.id, !isLiked(i.id));
+                        p.onUi?.("liked-" + i.id, liking);
+                        // A companion item (meta.likeVideoFor) pops its
+                        // video in a card when the post becomes liked.
+                        if (liking && !p.creator) {
+                          const v = p.items.find(
+                            (x) => x.meta.likeVideoFor === i.id,
+                          );
+                          if (v?.media) setLikeVideo(v.media);
+                        }
                       }}
                     >
                       <Heart fill={isLiked(i.id) ? "#f91880" : "none"} />
@@ -978,6 +1129,9 @@ export function MymyX(p: SkinProps) {
           ))}
         </nav>
       </div>
+      {likeVideo && (
+        <VideoPopup src={likeVideo} onClose={() => setLikeVideo("")} />
+      )}
     </div>
   );
 }

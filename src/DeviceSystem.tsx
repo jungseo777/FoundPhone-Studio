@@ -111,18 +111,23 @@ export function DeviceLock({
       {!pinOpen ? (
         <>
           <div className="lock-clock-block">
-            <LockKeyhole size={18} />
-            <p>
-              {new Intl.DateTimeFormat("zh-CN", {
-                month: "long",
-                day: "numeric",
-                weekday: "long",
-                timeZone: "UTC",
-              }).format(
-                new Date((work.phone.date || "2026-09-01") + "T12:00:00Z"),
-              )}
-            </p>
-            <h1>{time}</h1>
+            {!work.phone.lockHideDate && <LockKeyhole size={18} />}
+            {!work.phone.lockHideDate && (
+              <p>
+                {new Intl.DateTimeFormat("zh-CN", {
+                  month: "long",
+                  day: "numeric",
+                  weekday: "long",
+                  timeZone: "UTC",
+                }).format(
+                  new Date((work.phone.date || "2026-09-01") + "T12:00:00Z"),
+                )}
+              </p>
+            )}
+            <h1 style={{ fontWeight: work.phone.lockTimeWeight }}>{time}</h1>
+            {work.phone.lockSubtitle && (
+              <p className="lock-subtitle">{work.phone.lockSubtitle}</p>
+            )}
           </div>
           <div className="lock-notifications">
             {work.phone.notifications && (

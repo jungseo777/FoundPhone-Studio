@@ -1,4 +1,11 @@
-import { useRef, useState, type ReactNode, type PointerEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type PointerEvent,
+} from "react";
 import {
   Search,
   Plus,
@@ -14,7 +21,7 @@ import {
 import { motion } from "motion/react";
 import { AppDock } from "../vendor/ios-web/Launcher";
 import { category } from "../apps";
-import type { Work } from "../schema";
+import { safeMedia, type Work } from "../schema";
 import {
   homeEntries,
   packHome,
@@ -33,11 +40,20 @@ type Props = {
   importLayout: (v: unknown) => void;
   error: string;
   open: (id: string) => void;
+  onSignal?: (key: string) => void;
   onFolder: (name: string) => void;
   search: () => void;
   icon: (app: AppConfig, small?: boolean) => ReactNode;
   time: string;
   clearApp: (id: string) => void;
+  musicWidget?: {
+    playing: boolean;
+    time: number;
+    duration: number;
+    toggle: () => void;
+    seek: (fraction: number) => void;
+    restart: () => void;
+  };
 };
 const widgetLabels = {
   calendar: "日历",
@@ -45,6 +61,9 @@ const widgetLabels = {
   weather: "天气",
   notes: "备忘录",
   battery: "电池",
+  photos: "相册",
+  music: "音乐",
+  time: "时间",
 };
 const widgetApp = {
   calendar: "calendar",
@@ -52,21 +71,241 @@ const widgetApp = {
   weather: "weather",
   notes: "notes",
   battery: "settings",
+  photos: "photos",
+  music: "music",
+  time: "clock",
+};
+const formatTrackTime = (seconds: number) => {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const m = Math.floor(seconds / 60),
+    s = Math.floor(seconds % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+};
+// Liquid-glass refraction: an SVG displacement map per widget size bends
+// the backdrop near the rim while the center stays readable. Chromium
+// applies it through backdrop-filter; other engines keep the frosted
+// blur defined in launcher.css.
+const GLASS_MAP_SIZES: Record<Widget["size"], [number, number]> = {
+  small: [180, 190],
+  medium: [360, 190],
+  large: [360, 390],
+  xlarge: [360, 590],
+};
+function makeGlassMap(w: number, h: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return "";
+  const img = ctx.createImageData(w, h);
+  const smooth = (a: number, b: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const nx = (x / w) * 2 - 1,
+        ny = (y / h) * 2 - 1;
+      const r = Math.pow(Math.pow(Math.abs(nx), 4) + Math.pow(Math.abs(ny), 4), 0.25);
+      const edge = smooth(0.52, 1, r);
+      const len = Math.hypot(nx, ny) || 1;
+      const i = (y * w + x) * 4;
+      img.data[i] = 128 + (nx / len) * edge * 127;
+      img.data[i + 1] = 128 + (ny / len) * edge * 127;
+      img.data[i + 2] = 128;
+      img.data[i + 3] = 255;
+    }
+  ctx.putImageData(img, 0, 0);
+  return canvas.toDataURL();
+}
+function LiquidGlassDefs() {
+  const maps = useMemo(
+    () =>
+      (Object.keys(GLASS_MAP_SIZES) as Widget["size"][]).map((size) => {
+        const [w, h] = GLASS_MAP_SIZES[size];
+        return { size, w, h, href: makeGlassMap(w, h) };
+      }),
+    [],
+  );
+  return (
+    <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
+      <defs>
+        {maps.map(({ size, w, h, href }) => (
+          <filter
+            key={size}
+            id={"liquid-glass-" + size}
+            x="-5%"
+            y="-5%"
+            width="110%"
+            height="110%"
+            colorInterpolationFilters="sRGB"
+          >
+            <feImage href={href} width={w} height={h} preserveAspectRatio="none" result="map" />
+            <feDisplacementMap
+              in="SourceGraphic"
+              in2="map"
+              scale="-95"
+              xChannelSelector="R"
+              yChannelSelector="G"
+            />
+          </filter>
+        ))}
+      </defs>
+    </svg>
+  );
+}
+const supportsGlassRefraction = () => {
+  try {
+    return CSS.supports("backdrop-filter", "url(#liquid-glass-small)");
+  } catch {
+    return false;
+  }
 };
 function WidgetFace({
   widget,
   work,
   time,
+  musicWidget,
+  glass = false,
 }: {
   widget: Widget;
   work: Work;
   time: string;
+  musicWidget?: Props["musicWidget"];
+  glass?: boolean;
 }) {
+  const refract = glass && supportsGlassRefraction();
   const date = new Date((work.phone.date || "2026-10-25") + "T12:00:00Z");
   const weather = work.data.weather?.[0];
+  const photo =
+    work.data.photos?.find((i) => i.id === widget.itemId) ??
+    work.data.photos?.[0];
+  const photoSrc = photo ? safeMedia(photo.media) : "";
+  const track =
+    work.data.music?.find((i) => i.id === widget.itemId) ??
+    work.data.music?.find((i) => i.kind === "audio") ??
+    work.data.music?.[0];
+  const trackCover = track
+    ? safeMedia(track.avatar).startsWith("data:image/")
+      ? safeMedia(track.avatar)
+      : safeMedia(track.media).startsWith("data:image/")
+        ? safeMedia(track.media)
+        : ""
+    : "";
+  const trackProgress =
+    musicWidget && musicWidget.duration > 0
+      ? Math.min(1, musicWidget.time / musicWidget.duration)
+      : 0;
   return (
-    <div className={"widget-face widget-" + widget.type}>
-      {widget.type === "calendar" ? (
+    <div
+      className={
+        "widget-face widget-" +
+        widget.type +
+        (glass ? " glass" : "") +
+        (refract ? " refract" : "")
+      }
+      data-size={widget.size}
+    >
+      {widget.type === "photos" ? (
+        photoSrc.startsWith("data:image/") ? (
+          <img className="widget-photo-img" src={photoSrc} alt="" />
+        ) : (
+          <>
+            <strong>相册</strong>
+            <small>暂无照片</small>
+          </>
+        )
+      ) : widget.type === "music" ? (
+        track ? (
+          widget.size === "xlarge" ? (
+            <>
+              {trackCover ? (
+                <img className="widget-music-cover xl" src={trackCover} alt="" />
+              ) : (
+                <span className="widget-music-cover xl widget-music-cover-empty" />
+              )}
+              <span className="widget-music-meta xl">
+                <strong>{track.title}</strong>
+                <small>{track.sender}</small>
+              </span>
+              <span className="widget-music-progress xl" aria-hidden="true">
+                <span style={{ width: `${trackProgress * 100}%` }} />
+              </span>
+              <span className="widget-music-times-row">
+                <span>{formatTrackTime(musicWidget?.time ?? 0)}</span>
+                <span>
+                  -
+                  {formatTrackTime(
+                    Math.max(
+                      0,
+                      (musicWidget?.duration ||
+                        Number(track.meta.durationSeconds) ||
+                        0) - (musicWidget?.time ?? 0),
+                    ),
+                  )}
+                </span>
+              </span>
+              <span className="widget-music-transport" aria-hidden="true">
+                <span className="widget-music-prev" />
+                <span
+                  className={
+                    "widget-music-play xl" +
+                    (musicWidget?.playing ? " playing" : "")
+                  }
+                />
+                <span className="widget-music-next" />
+              </span>
+            </>
+          ) : (
+            <>
+              {trackCover ? (
+                <img className="widget-music-cover" src={trackCover} alt="" />
+              ) : (
+                <span className="widget-music-cover widget-music-cover-empty" />
+              )}
+              <span className="widget-music-meta">
+                <strong>{track.title}</strong>
+                <small>{track.sender}</small>
+              </span>
+              <span className="widget-music-controls">
+                <span
+                  className={
+                    "widget-music-play" + (musicWidget?.playing ? " playing" : "")
+                  }
+                  aria-hidden="true"
+                />
+                <span className="widget-music-times">
+                  {formatTrackTime(musicWidget?.time ?? 0)} /{" "}
+                  {formatTrackTime(
+                    musicWidget?.duration || Number(track.meta.durationSeconds) || 0,
+                  )}
+                </span>
+              </span>
+              <span className="widget-music-progress" aria-hidden="true">
+                <span style={{ width: `${trackProgress * 100}%` }} />
+              </span>
+            </>
+          )
+        ) : (
+          <>
+            <strong>音乐</strong>
+            <small>暂无歌曲</small>
+          </>
+        )
+      ) : widget.type === "time" ? (
+        <>
+          <span
+            className="widget-time-clock"
+            style={{ fontWeight: work.phone.lockTimeWeight }}
+          >
+            {time}
+          </span>
+          {widget.text && (
+            <span className="widget-time-text">{widget.text}</span>
+          )}
+        </>
+      ) : null}
+      {widget.type === "photos" || widget.type === "music" || widget.type === "time" ? null : widget.type === "calendar" ? (
         <>
           <span className="widget-red">
             {new Intl.DateTimeFormat("zh-CN", {
@@ -128,8 +367,16 @@ export function HomeLauncher(p: Props) {
       x: number;
       y: number;
     } | null>(null),
+    [letterPhase, setLetterPhase] = useState<"" | "ticket" | "envelope" | "button">(""),
     [widgetType, setWidgetType] = useState<Widget["type"]>("calendar"),
     [size, setSize] = useState<Widget["size"]>("small");
+  // The envelope letter gives way to the blurred button screen on
+  // its own; tapping the letter skips the wait.
+  useEffect(() => {
+    if (letterPhase !== "envelope") return;
+    const t = setTimeout(() => setLetterPhase("button"), 4200);
+    return () => clearTimeout(t);
+  }, [letterPhase]);
   const root = useRef<HTMLDivElement>(null),
     pager = useRef<HTMLDivElement>(null),
     timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
@@ -336,7 +583,11 @@ export function HomeLauncher(p: Props) {
       // click, when it does arrive, is deduped in `click`.
       if (d && !suppress.current && Date.now() - d.started < 500) {
         tapHandledAt.current = Date.now();
-        click(d.entry);
+        const rect = e.currentTarget.getBoundingClientRect();
+        click(d.entry, {
+          fx: rect.width ? (e.clientX - rect.left) / rect.width : 0,
+          fy: rect.height ? (e.clientY - rect.top) / rect.height : 0,
+        });
       }
       return;
     }
@@ -359,7 +610,13 @@ export function HomeLauncher(p: Props) {
               ? 2
               : 4
             : 1,
-          h = d.entry.widget ? (d.entry.widget.size === "large" ? 4 : 2) : 1;
+          h = d.entry.widget
+            ? d.entry.widget.size === "xlarge"
+              ? 6
+              : d.entry.widget.size === "large"
+                ? 4
+                : 2
+            : 1;
         if (pg > 19 || cx + w > 4 || cy + h > 6) return;
         const other =
           packHome(
@@ -426,10 +683,11 @@ export function HomeLauncher(p: Props) {
       moveHome(l, d.entry.key, target);
     });
   };
-  const click = (entry: HomeEntry) => {
-    if (Date.now() - tapHandledAt.current < 1000) {
+  const click = (entry: HomeEntry, tap?: { fx: number; fy: number }) => {
+    if (!tap && Date.now() - tapHandledAt.current < 1000) {
       // Already activated by the pointerup tap; ignore the duplicate
-      // native click.
+      // native click. The pointerup call itself passes `tap`, so it is
+      // never swallowed by this dedup.
       tapHandledAt.current = 0;
       return;
     }
@@ -453,7 +711,29 @@ export function HomeLauncher(p: Props) {
     }
     if (entry.app) p.open(entry.app.id);
     else if (entry.folder) p.onFolder(entry.folder);
-    else if (entry.widget) p.open(widgetApp[entry.widget.type]);
+    else if (entry.widget?.type === "music" && p.musicWidget) {
+      // The music widget is a player: tapping it plays/pauses, and
+      // tapping its progress strip seeks to that position. The xlarge
+      // layout adds a transport row: left/right thirds restart the
+      // single track (previous/next), the middle toggles playback.
+      if (entry.widget.size === "xlarge" && tap) {
+        if (tap.fy >= 0.76 && tap.fy < 0.85)
+          p.musicWidget.seek(Math.max(0, Math.min(1, tap.fx)));
+        else if (tap.fy >= 0.85 && (tap.fx < 0.36 || tap.fx > 0.64))
+          p.musicWidget.restart();
+        else p.musicWidget.toggle();
+      } else if (tap && tap.fy >= 0.78)
+        p.musicWidget.seek(Math.max(0, Math.min(1, tap.fx)));
+      else p.musicWidget.toggle();
+    } else if (
+      entry.widget?.type === "time" &&
+      p.work.phone.endingLetter &&
+      p.onSignal
+    ) {
+      // Ending letter: the time widget pops a white envelope instead
+      // of opening the clock.
+      setLetterPhase(p.work.phone.endingLetter?.ticket ? "ticket" : "envelope");
+    } else if (entry.widget) p.open(widgetApp[entry.widget.type]);
   };
   const cell = (entry: HomeEntry, dock = false) => (
     <button
@@ -489,7 +769,13 @@ export function HomeLauncher(p: Props) {
       {entry.app ? (
         p.icon({ ...entry.app, ...(dock ? { name: "" } : {}) })
       ) : entry.widget ? (
-        <WidgetFace widget={entry.widget} work={p.work} time={p.time} />
+        <WidgetFace
+          widget={entry.widget}
+          work={p.work}
+          time={p.time}
+          musicWidget={p.musicWidget}
+          glass={p.work.phone.glassWidgets}
+        />
       ) : (
         <span className="app-icon-wrap">
           <span className="folder-icon">
@@ -518,6 +804,7 @@ export function HomeLauncher(p: Props) {
         id: "widget-" + crypto.randomUUID(),
         type: widgetType,
         size,
+        itemId: "", text: "",
       };
       l.widgets.push(widget);
       l.order = [
@@ -550,7 +837,9 @@ export function HomeLauncher(p: Props) {
     <motion.div
       ref={root}
       className={
-        "home-screen interactive-home " + (editing ? "home-editing" : "")
+        "home-screen interactive-home " +
+        (editing ? "home-editing " : "") +
+        (p.work.phone.glassWidgets ? "glass-ui" : "")
       }
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -569,6 +858,7 @@ export function HomeLauncher(p: Props) {
           clearTimeout(timer.current);
       }}
     >
+      {p.work.phone.glassWidgets && <LiquidGlassDefs />}
       <div className="launcher-toolbar">
         {editing ? (
           <>
@@ -796,19 +1086,20 @@ export function HomeLauncher(p: Props) {
                 </div>
                 <div className={"widget-preview widget-preview-" + size}>
                   <WidgetFace
-                    widget={{ id: "preview", type: widgetType, size }}
+                    widget={{ id: "preview", type: widgetType, size, itemId: "", text: "" }}
                     work={p.work}
                     time={p.time}
+                    glass={p.work.phone.glassWidgets}
                   />
                 </div>
                 <div className="widget-types">
-                  {(["small", "medium", "large"] as const).map((s, i) => (
+                  {(["small", "medium", "large", "xlarge"] as const).map((s, i) => (
                     <button
                       key={s}
                       aria-pressed={size === s}
                       onClick={() => setSize(s)}
                     >
-                      {["小", "中", "大"][i]}
+                      {["小", "中", "大", "超大"][i]}
                     </button>
                   ))}
                 </div>
@@ -849,7 +1140,7 @@ export function HomeLauncher(p: Props) {
             ) : sheet === "widget-actions" ? (
               <>
                 <div className="widget-types">
-                  {(["small", "medium", "large"] as const).map((size, n) => (
+                  {(["small", "medium", "large", "xlarge"] as const).map((size, n) => (
                     <button
                       key={size}
                       aria-pressed={
@@ -866,7 +1157,7 @@ export function HomeLauncher(p: Props) {
                         })
                       }
                     >
-                      {["小", "中", "大"][n]}
+                      {["小", "中", "大", "超大"][n]}
                     </button>
                   ))}
                 </div>
@@ -1067,6 +1358,74 @@ export function HomeLauncher(p: Props) {
               </>
             ) : null}
           </div>
+        </div>
+      )}
+      {letterPhase && p.work.phone.endingLetter && (
+        <div
+          className={
+            "ending-letter-backdrop" +
+            (letterPhase === "button" ? " blurred" : "")
+          }
+          onClick={() =>
+            (letterPhase === "envelope" || letterPhase === "ticket") &&
+            setLetterPhase("")
+          }
+        >
+          {letterPhase === "ticket" ? (
+            <img
+              className="ending-ticket"
+              src={p.work.phone.endingLetter.ticket}
+              alt="票根"
+              role="dialog"
+              aria-label="票根"
+              onClick={(e) => {
+                e.stopPropagation();
+                setLetterPhase("envelope");
+              }}
+            />
+          ) : letterPhase === "envelope" ? (
+            <div
+              className="ending-envelope"
+              role="dialog"
+              aria-label="信封"
+              onClick={(e) => {
+                e.stopPropagation();
+                setLetterPhase("button");
+              }}
+            >
+              <div className="ending-letter-paper">
+                <p className="ending-letter-text">
+                  {p.work.phone.endingLetter.text}
+                </p>
+                {p.work.phone.endingLetter.translation && (
+                  <p className="ending-letter-translation">
+                    {p.work.phone.endingLetter.translation}
+                  </p>
+                )}
+              </div>
+              <div className="ending-envelope-body" />
+              <div className="ending-envelope-flap" />
+            </div>
+          ) : (
+            <>
+              <button
+                className="ending-letter-close"
+                aria-label="关闭"
+                onClick={() => setLetterPhase("")}
+              >
+                ×
+              </button>
+              <button
+                className="ending-letter-button"
+                onClick={() => {
+                  setLetterPhase("");
+                  p.onSignal?.("endingButton");
+                }}
+              >
+                {p.work.phone.endingLetter.button}
+              </button>
+            </>
+          )}
         </div>
       )}
     </motion.div>

@@ -6,8 +6,22 @@ export const widgetSchema = z.object({
     .string()
     .regex(/^widget-[a-zA-Z0-9-]+$/)
     .max(80),
-  type: z.enum(["calendar", "clock", "weather", "notes", "battery"]),
-  size: z.enum(["small", "medium", "large"]),
+  type: z.enum([
+    "calendar",
+    "clock",
+    "weather",
+    "notes",
+    "battery",
+    "photos",
+    "music",
+    "time",
+  ]),
+  size: z.enum(["small", "medium", "large", "xlarge"]),
+  // Content item a photos/music widget presents (a photo or a track).
+  itemId: z.string().max(150).default(""),
+  // Free text a widget shows next to its main face (the time
+  // widget's line beside the clock).
+  text: z.string().max(120).default(""),
 });
 export const layoutSchema = z
   .object({
@@ -19,6 +33,11 @@ export const layoutSchema = z
     // Whether the default widgets below were ever seeded, so a player
     // who removes them does not get them back on the next load.
     widgetsSeeded: z.boolean().default(false),
+    // Authored-home revision this layout was seeded from; a newer
+    // authored home (work.home.revision) re-seeds widgets, order,
+    // positions and dock flags so author layout updates reach
+    // returning players.
+    homeRevision: z.number().int().min(0).default(0),
     order: z.array(z.string().max(150)).max(500),
     cleared: z.array(z.string()).max(100),
     positions: z
@@ -38,13 +57,28 @@ export const layoutSchema = z
 // The widget face reads the app's own data, and tapping a widget opens
 // that app, so this only applies when the app is installed.
 export function defaultWidgets(w: Work): Widget[] {
+  if (w.home) return structuredClone(w.home.widgets) as Widget[];
   const has = (id: string) => w.apps.some((a) => a.id === id && a.installed);
   return [
     ...(has("weather")
-      ? [{ id: "widget-weather", type: "weather", size: "medium" } as Widget]
+      ? [
+          {
+            id: "widget-weather",
+            type: "weather",
+            size: "medium",
+            itemId: "", text: "",
+          } as Widget,
+        ]
       : []),
     ...(has("clock")
-      ? [{ id: "widget-clock", type: "clock", size: "small" } as Widget]
+      ? [
+          {
+            id: "widget-clock",
+            type: "clock",
+            size: "small",
+            itemId: "", text: "",
+          } as Widget,
+        ]
       : []),
   ];
 }
@@ -78,6 +112,10 @@ export function ensureAppStore(work: Work): Work {
 export function defaultLayout(input: Work): DeviceLayout {
   const w = ensureAppStore(input);
   const widgets = defaultWidgets(w);
+  // An authored home (work.home) is the author's exact desktop: its
+  // widgets, order and fixed positions win, and the App Store is not
+  // forced visible when the author left it off the desktop.
+  const authored = !!w.home;
   return {
     version: 1,
     workId: w.id,
@@ -85,20 +123,23 @@ export function defaultLayout(input: Work): DeviceLayout {
     apps: structuredClone(w.apps)
       .sort((a, b) => (a.id === "appstore" ? -1 : b.id === "appstore" ? 1 : 0))
       .map((a) =>
-        a.id === "appstore"
+        a.id === "appstore" && !authored
           ? { ...a, installed: true, visible: true, folder: "", dock: false }
           : a,
       ),
     widgets,
     widgetsSeeded: true,
-    order: [
-      ...widgets.map((x) => x.id),
-      ...firstPageApps.filter((id) =>
-        w.apps.some((a) => a.id === id && a.installed),
-      ),
-    ],
+    homeRevision: w.home?.revision ?? 0,
+    order: authored
+      ? [...w.home!.order]
+      : [
+          ...widgets.map((x) => x.id),
+          ...firstPageApps.filter((id) =>
+            w.apps.some((a) => a.id === id && a.installed),
+          ),
+        ],
     cleared: [],
-    positions: {},
+    positions: authored ? structuredClone(w.home!.positions) : {},
   };
 }
 export function validateLayout(raw: unknown, input: Work) {
@@ -115,6 +156,26 @@ export function validateLayout(raw: unknown, input: Work) {
     throw Error("Dock最多4个App");
   if (layout.widgets.some((w) => known.has(w.id)))
     throw Error("小组件与App ID冲突");
+  if (w.home && layout.homeRevision !== w.home.revision) {
+    // The author published a new desktop: re-seed widgets, order,
+    // positions and app placement from the work, replacing the
+    // player's arrangement for this revision.
+    layout.widgets = structuredClone(w.home.widgets) as Widget[];
+    layout.order = [...w.home.order];
+    layout.positions = structuredClone(w.home.positions);
+    for (const a of w.apps) {
+      const existing = layout.apps.find((b) => b.id === a.id);
+      if (existing) {
+        existing.installed = a.installed;
+        existing.visible = a.visible;
+        existing.dock = a.dock;
+        existing.folder = a.folder;
+        existing.name = a.name;
+      } else layout.apps.push(structuredClone(a));
+    }
+    layout.widgetsSeeded = true;
+    layout.homeRevision = w.home.revision;
+  }
   if (!layout.widgetsSeeded) {
     // A stored layout from before widgets were seeded (e.g. a player
     // returning after the author added the weather/clock apps) gets the
@@ -147,7 +208,14 @@ export function validateLayout(raw: unknown, input: Work) {
       layout.apps.push(a);
     }
   }
-  if (added.length > 0) {
+  if (added.length > 0 && w.home) {
+    // Authored desktop: keep the author's fixed positions; new apps
+    // join the end of the order and pack into free cells.
+    layout.order = [
+      ...layout.order,
+      ...added.map((a) => a.id).filter((id) => !layout.order.includes(id)),
+    ];
+  } else if (added.length > 0) {
     // The story gained apps since this layout was saved: give the new
     // apps the first home-page cells (after the widgets) and re-pack
     // from scratch, because positions saved for the old grid cannot
@@ -163,7 +231,7 @@ export function validateLayout(raw: unknown, input: Work) {
     layout.positions = {};
   }
   const store = layout.apps.find((a) => a.id === "appstore");
-  if (store) {
+  if (store && !w.home) {
     store.installed = true;
     store.visible = true;
     store.folder = "";
@@ -311,7 +379,13 @@ export function packHome(
   };
   const size = (e: HomeEntry) => ({
     w: e.widget ? (e.widget.size === "small" ? 2 : 4) : 1,
-    h: e.widget ? (e.widget.size === "large" ? 4 : 2) : 1,
+    h: e.widget
+      ? e.widget.size === "xlarge"
+        ? 6
+        : e.widget.size === "large"
+          ? 4
+          : 2
+      : 1,
   });
   const free = (page: number, x: number, y: number, w: number, h: number) => {
     if (x + w > 4 || y + h > 6) return false;
