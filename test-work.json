@@ -15,7 +15,20 @@
     "time": "09:41",
     "battery": 94,
     "network": "5G",
-    "notifications": true
+    "notifications": true,
+    "unlockBanner": true,
+    "ownerAvatar": "",
+    "lockSubtitle": "",
+    "lockHideDate": false,
+    "lockTimeWeight": 600,
+    "backgroundAudio": "",
+    "backgroundTitle": "",
+    "glassWidgets": false,
+    "kakaoPopupVideo": "",
+    "calendarPopupVideo": "",
+    "cameraPopupVideo": "",
+    "endingLetter": null,
+    "commentAvatars": {}
   },
   "apps": [
     {
@@ -1797,5 +1810,6 @@
   },
   "nodes": [],
   "variables": {},
+  "mediaRefs": {},
   "mode": "explore"
 }
